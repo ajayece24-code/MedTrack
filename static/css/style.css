@@ -39,20 +39,46 @@ main {
 .mt-public-navbar .nav-link {
     color: rgba(255, 255, 255, 0.92);
     font-weight: 500;
-    font-size: 0.79rem;
-    padding: 0.35rem 0.38rem;
+    font-size: 0.85rem;
+    padding: 0.35rem 0.45rem;
     border-radius: 6px;
     white-space: nowrap;
     transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+    .mt-public-navbar .nav-link {
+        font-size: 0.74rem;
+        padding: 0.32rem 0.3rem;
+    }
+
+    .mt-public-navbar .mt-nav-actions .btn-sm {
+        font-size: 0.76rem;
+        padding: 0.26rem 0.5rem;
+    }
+}
+
+@media (min-width: 1400px) {
+    .mt-public-navbar .nav-link {
+        font-size: 0.82rem;
+        padding: 0.36rem 0.46rem;
+    }
 }
 
 select.form-select:not([multiple]) {
     -webkit-appearance: none !important;
     -moz-appearance: none !important;
     appearance: none !important;
+    padding-right: 2.35rem !important;
+    background-position: right 0.75rem center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+select.form-select.form-select-sm:not([multiple]) {
+    padding-right: 2.25rem !important;
+    background-position: right 0.65rem center;
 }
 
 select.form-select:not([multiple])::picker-icon {

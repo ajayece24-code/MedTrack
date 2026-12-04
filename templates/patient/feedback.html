@@ -97,7 +97,7 @@
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body p-3">
             <form method="GET" action="{{ url_for('patient.patient_feedback') }}" class="row g-2 align-items-end">
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold mb-1" for="fbHosp">Hospital</label>
                     <select id="fbHosp" name="hospital_id" class="form-select form-select-sm">
                         <option value="">All Published Hospitals</option>
@@ -106,7 +106,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold mb-1" for="fbDept">Department</label>
                     <select id="fbDept" name="department_id" class="form-select form-select-sm">
                         <option value="">All Departments</option>
@@ -115,7 +115,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold mb-1" for="fbSort">Sort By</label>
                     <select id="fbSort" name="sort" class="form-select form-select-sm">
                         <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest First</option>
@@ -124,13 +124,13 @@
                         <option value="verified" {% if sort_by == 'verified' %}selected{% endif %}>Verified Visits First</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <div class="form-check">
                         <input id="fbVerOnly" name="verified_only" value="1" type="checkbox" class="form-check-input" {% if verified_only %}checked{% endif %}>
                         <label class="form-check-label small fw-semibold" for="fbVerOnly">Verified Visits Only</label>
                     </div>
                 </div>
-                <div class="col-md-1 d-grid">
+                <div class="col-12 col-lg-1 d-grid">
                     <button type="submit" class="btn btn-primary btn-sm">Filter</button>
                 </div>
             </form>

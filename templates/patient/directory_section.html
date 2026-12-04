@@ -30,11 +30,11 @@
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body p-3">
             <form method="GET" action="{{ url_for('patient.find_doctors') }}" class="row g-2 align-items-end">
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold mb-1" for="fDocQ">Doctor or Condition</label>
                     <input id="fDocQ" type="text" name="q" value="{{ search_query|default('') }}" class="form-control form-control-sm" placeholder="Name, keyword...">
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fDocSpec">Specialization</label>
                     <select id="fDocSpec" name="specialization" class="form-select form-select-sm">
                         <option value="">All Specialties</option>
@@ -43,7 +43,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fDocDept">Department</label>
                     <select id="fDocDept" name="department" class="form-select form-select-sm">
                         <option value="">All Departments</option>
@@ -52,7 +52,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fDocDay">Consultation Day</label>
                     <select id="fDocDay" name="day" class="form-select form-select-sm">
                         <option value="">Any Day</option>
@@ -61,7 +61,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fDocAvail">Status</label>
                     <select id="fDocAvail" name="availability" class="form-select form-select-sm">
                         <option value="">All Statuses</option>
@@ -70,7 +70,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-1 d-flex gap-1">
+                <div class="col-12 col-sm-6 col-lg-1 d-flex gap-1">
                     <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Go</button>
                     <a href="{{ url_for('patient.find_doctors') }}" class="btn btn-outline-secondary btn-sm" title="Reset">↻</a>
                 </div>
@@ -81,11 +81,11 @@
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body p-3">
             <form method="GET" action="{{ url_for('patient.medical_tests') }}" class="row g-2 align-items-end">
-                <div class="col-md-4">
+                <div class="col-12 col-sm-6 col-lg-4">
                     <label class="form-label small fw-semibold mb-1" for="fSvcQ">Search Test or Code</label>
                     <input id="fSvcQ" type="text" name="q" value="{{ search_query|default('') }}" class="form-control form-control-sm" placeholder="ECG, Ultrasound, Blood Test...">
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold mb-1" for="fSvcCat">Category</label>
                     <select id="fSvcCat" name="category" class="form-select form-select-sm">
                         <option value="">All Categories</option>
@@ -94,7 +94,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fSvcDept">Department</label>
                     <select id="fSvcDept" name="department" class="form-select form-select-sm">
                         <option value="">All Departments</option>
@@ -103,7 +103,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fSvcAv">Availability</label>
                     <select id="fSvcAv" name="availability" class="form-select form-select-sm">
                         <option value="">All States</option>
@@ -112,7 +112,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-1 d-flex gap-1">
+                <div class="col-12 col-lg-1 d-flex gap-1">
                     <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Go</button>
                     <a href="{{ url_for('patient.medical_tests') }}" class="btn btn-outline-secondary btn-sm" title="Reset">↻</a>
                 </div>
@@ -123,11 +123,11 @@
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body p-3">
             <form method="GET" action="{{ url_for('patient.public_equipment') }}" class="row g-2 align-items-end">
-                <div class="col-md-4">
+                <div class="col-12 col-sm-6 col-lg-4">
                     <label class="form-label small fw-semibold mb-1" for="fEqQ">Search Equipment</label>
                     <input id="fEqQ" type="text" name="q" value="{{ search_query|default('') }}" class="form-control form-control-sm" placeholder="Name, model, clinical purpose...">
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold mb-1" for="fEqCat">Category</label>
                     <select id="fEqCat" name="category" class="form-select form-select-sm">
                         <option value="">All Categories</option>
@@ -136,7 +136,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fEqDept">Department</label>
                     <select id="fEqDept" name="department" class="form-select form-select-sm">
                         <option value="">All Departments</option>
@@ -145,7 +145,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold mb-1" for="fEqSt">Status</label>
                     <select id="fEqSt" name="status" class="form-select form-select-sm">
                         <option value="">All Statuses</option>
@@ -154,7 +154,7 @@
                         <option value="Temporarily Out of Service" {% if selected_status == 'Temporarily Out of Service' %}selected{% endif %}>Temporarily Out of Service</option>
                     </select>
                 </div>
-                <div class="col-md-1 d-flex gap-1">
+                <div class="col-12 col-lg-1 d-flex gap-1">
                     <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Go</button>
                     <a href="{{ url_for('patient.public_equipment') }}" class="btn btn-outline-secondary btn-sm" title="Reset">↻</a>
                 </div>
