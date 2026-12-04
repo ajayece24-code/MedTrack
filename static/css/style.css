@@ -34,34 +34,43 @@ main {
 
 .mt-public-navbar {
     background: linear-gradient(90deg, var(--mt-navy) 0%, #0d52bd 100%);
+    --bs-navbar-nav-link-padding-x: 0.44rem;
 }
 
-.mt-public-navbar .nav-link {
+.mt-public-navbar .navbar-nav .nav-link {
     color: rgba(255, 255, 255, 0.92);
     font-weight: 500;
-    font-size: 0.85rem;
-    padding: 0.35rem 0.45rem;
+    font-size: 0.84rem;
+    padding: 0.35rem 0.44rem;
     border-radius: 6px;
     white-space: nowrap;
     transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 @media (min-width: 1200px) and (max-width: 1399.98px) {
-    .mt-public-navbar .nav-link {
+    .mt-public-navbar {
+        --bs-navbar-nav-link-padding-x: 0.28rem;
+    }
+
+    .mt-public-navbar.navbar-expand-xl .navbar-nav .nav-link {
         font-size: 0.74rem;
-        padding: 0.32rem 0.3rem;
+        padding: 0.32rem 0.28rem;
     }
 
     .mt-public-navbar .mt-nav-actions .btn-sm {
-        font-size: 0.76rem;
-        padding: 0.26rem 0.5rem;
+        font-size: 0.75rem;
+        padding: 0.26rem 0.48rem;
     }
 }
 
 @media (min-width: 1400px) {
-    .mt-public-navbar .nav-link {
-        font-size: 0.82rem;
-        padding: 0.36rem 0.46rem;
+    .mt-public-navbar {
+        --bs-navbar-nav-link-padding-x: 0.4rem;
+    }
+
+    .mt-public-navbar.navbar-expand-xl .navbar-nav .nav-link {
+        font-size: 0.8rem;
+        padding: 0.35rem 0.4rem;
     }
 }
 
