@@ -24,13 +24,22 @@ from models import (
     PatientAccount,
     PatientFeedback,
     PublicHospitalProfile,
+    QueueStatusEvent,
+    QueueTicket,
     Role,
+    ServiceQueue,
     User,
 )
 from security import ROLE_DEPARTMENT_HEAD, ROLE_HOSPITAL_ADMIN
 from seed import ensure_reference_data
 from seed_demo import DEMO_HOSPITAL_CODE
-from seed_patient_demo import bootstrap_isolated_demo_environment
+from seed_patient_demo import (
+    _run_db_step_with_retry,
+    bootstrap_isolated_demo_environment,
+    seed_patient_demo_data,
+    verify_patient_demo_data,
+)
+from sqlalchemy.exc import OperationalError
 from services.assets import save_equipment_image
 from services.maintenance import save_protected_document
 
@@ -432,6 +441,92 @@ class Phase15B1ControlledDemoBootstrapTests(unittest.TestCase):
                 db.select(PatientFeedback).filter_by(hospital_id=hosp.id, is_demo=True)
             ).scalars().all()
             self.assertGreaterEqual(len(demo_fb), 3)
+
+    def test_interrupted_queue_seeding_resumes_idempotently_and_retries_disconnects(self):
+        # 1. Transient OperationalError (e.g. Neon disconnect) retries cleanly and succeeds
+        attempts = {"count": 0}
+
+        def _flaky_step():
+            attempts["count"] += 1
+            if attempts["count"] < 3:
+                raise OperationalError(
+                    "INSERT INTO queue_status_events ...",
+                    {},
+                    Exception("consuming input failed: server closed the connection unexpectedly"),
+                )
+            return "recovered"
+
+        with self.app.app_context():
+            with patch("seed_patient_demo._time.sleep", return_value=None):
+                self.assertEqual(_run_db_step_with_retry(_flaky_step, max_retries=3), "recovered")
+            self.assertEqual(attempts["count"], 3)
+
+        # 2. Run full isolated bootstrap once, then simulate mid-run partial commit:
+        #    delete one queue's remaining tickets AND strip QueueStatusEvent from one committed ticket
+        env_vars = {
+            "APP_DEPLOYMENT_MODE": "demo",
+            "DEMO_MODE": "true",
+            "ALLOW_ONE_TIME_DEMO_BOOTSTRAP": "YES_ISOLATED_DEMO_ONLY",
+            "MEDTRACK_DEMO_PASSWORD": "IsolatedDemo!2026#Pass",
+        }
+        runner = self.app.test_cli_runner()
+        with patch.dict(os.environ, env_vars):
+            res1 = runner.invoke(args=["bootstrap-demo-env", "--confirm-isolated-demo", "--from-env"])
+        self.assertEqual(res1.exit_code, 0, msg=res1.output)
+
+        with self.app.app_context():
+            total_tickets_full = db.session.execute(db.select(db.func.count(QueueTicket.id))).scalar_one()
+            total_events_full = db.session.execute(db.select(db.func.count(QueueStatusEvent.id))).scalar_one()
+            self.assertEqual(total_tickets_full, total_events_full)
+
+            # Simulate crash after ticket #742 was flushed/committed without its QueueStatusEvent,
+            # and the last queue's tail tickets were not yet committed
+            last_q = db.session.execute(db.select(ServiceQueue).filter_by(queue_code="Q-ECG")).scalar_one()
+            q_tickets = db.session.execute(
+                db.select(QueueTicket).filter_by(queue_id=last_q.id).order_by(QueueTicket.id.asc())
+            ).scalars().all()
+            self.assertGreater(len(q_tickets), 25)
+            victim_ticket = q_tickets[10]
+            victim_ticket_id = victim_ticket.id
+            db.session.execute(db.delete(QueueStatusEvent).where(QueueStatusEvent.ticket_id == victim_ticket_id))
+            tail_ids = [t.id for t in q_tickets[15:]]
+            db.session.execute(db.delete(QueueStatusEvent).where(QueueStatusEvent.ticket_id.in_(tail_ids)))
+            db.session.execute(db.delete(QueueTicket).where(QueueTicket.id.in_(tail_ids)))
+            db.session.commit()
+
+        # 3. Re-run bootstrap-demo-env without resetting DB: heals missing event, inserts only missing tickets,
+        #    and leaves total counts exact with zero duplicates
+        with patch.dict(os.environ, env_vars):
+            res2 = runner.invoke(args=["bootstrap-demo-env", "--confirm-isolated-demo", "--from-env"])
+        self.assertEqual(res2.exit_code, 0, msg=res2.output)
+
+        with self.app.app_context():
+            self.assertEqual(
+                db.session.execute(db.select(db.func.count(QueueTicket.id))).scalar_one(),
+                total_tickets_full,
+            )
+            self.assertEqual(
+                db.session.execute(db.select(db.func.count(QueueStatusEvent.id))).scalar_one(),
+                total_events_full,
+            )
+            self.assertIsNotNone(
+                db.session.execute(
+                    db.select(QueueStatusEvent).filter_by(ticket_id=victim_ticket_id)
+                ).scalar_one_or_none()
+            )
+            summary = verify_patient_demo_data()
+            self.assertGreaterEqual(summary["published_queues"], 5)
+
+        # 4. Third idempotent run creates 0 duplicate tickets/events
+        with self.app.app_context():
+            with patch.dict(os.environ, env_vars):
+                stats3 = seed_patient_demo_data()
+            self.assertNotIn("historical_demo_tickets", stats3["created"])
+            self.assertNotIn("today_active_demo_tickets", stats3["created"])
+            self.assertEqual(
+                db.session.execute(db.select(db.func.count(QueueTicket.id))).scalar_one(),
+                total_tickets_full,
+            )
 
 
 class Phase15B1RepoSecurityHygieneTests(unittest.TestCase):

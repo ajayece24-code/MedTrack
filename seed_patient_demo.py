@@ -2,9 +2,11 @@
 
 from datetime import date, time, timedelta, timezone
 import os
+import time as _time
 
 from flask import current_app
 from sqlalchemy import func
+from sqlalchemy.exc import DBAPIError, OperationalError
 
 from extensions import db
 from models import (
@@ -29,6 +31,50 @@ from security import hash_reset_token
 from seed_demo import DEMO_HOSPITAL_CODE, DEMO_MARKER
 from services.patient_portal import EXCLUDED_PUBLIC_STATUSES
 from services.queue_analytics import _resolve_tz, build_public_queues_payload, build_rush_hour_analytics
+
+
+def _is_transient_db_disconnect(exc):
+    """Return True when a SQLAlchemy exception represents a transient DB disconnection."""
+    if isinstance(exc, DBAPIError) and getattr(exc, "connection_invalidated", False):
+        return True
+    if isinstance(exc, OperationalError):
+        msg = str(exc).lower()
+        transient_markers = (
+            "server closed the connection",
+            "consuming input failed",
+            "connection",
+            "eof",
+            "timeout",
+            "timed out",
+            "broken pipe",
+            "reset by peer",
+            "ssl",
+            "terminating connection",
+        )
+        return any(marker in msg for marker in transient_markers)
+    return False
+
+
+def _run_db_step_with_retry(step_fn, max_retries=3, base_delay=0.5):
+    """Execute a transactional DB step with rollback, pool disposal, and bounded disconnect retries."""
+    attempt = 0
+    while True:
+        try:
+            return step_fn()
+        except (OperationalError, DBAPIError) as exc:
+            db.session.rollback()
+            if not _is_transient_db_disconnect(exc) or attempt >= max_retries:
+                raise
+            attempt += 1
+            db.session.remove()
+            try:
+                db.engine.dispose()
+            except Exception:
+                pass
+            _time.sleep(base_delay * attempt)
+        except Exception:
+            db.session.rollback()
+            raise
 
 
 def _assert_non_production():
@@ -402,17 +448,23 @@ def seed_patient_demo_data():
         ("Q-LAB", "[DEMO] Diagnostic Lab Phlebotomy Queue", "Diagnostic Lab", "Laboratory", "DEMO-SVC-LAB", 3, "Daily 07:30-19:00", 7),
         ("Q-ECG", "[DEMO] 12-Lead ECG Service Queue", "Medical Service", "Cardiology", "DEMO-SVC-ECG", 1, "Mon-Sat 08:30-18:00", 9),
     ]
+    # Persist portal metadata and service queues before batched ticket generation
+    db.session.commit()
+
     tz = _resolve_tz(hosp.timezone)
     now_local = utcnow().astimezone(tz)
     demo_lookup_hash = hash_reset_token("DEMO42")
+    hosp_id = hosp.id
+    batch_size = 100
 
+    queue_metas = []
     for qcode, qname, qtype, dname, scode, counters, hrs_text, base_service_min in queue_specs:
         sq = db.session.execute(
-            db.select(ServiceQueue).filter_by(hospital_id=hosp.id, queue_code=qcode)
+            db.select(ServiceQueue).filter_by(hospital_id=hosp_id, queue_code=qcode)
         ).scalar_one_or_none()
         if sq is None:
             sq = ServiceQueue(
-                hospital_id=hosp.id,
+                hospital_id=hosp_id,
                 department_id=dept_map[dname].id if dname else None,
                 medical_service_id=svc_map[scode].id if scode else None,
                 queue_code=qcode,
@@ -427,120 +479,187 @@ def seed_patient_demo_data():
                 last_status_changed_at=utcnow(),
             )
             db.session.add(sq)
-            db.session.flush()
+            db.session.commit()
             inc("created", "service_queues")
         else:
             inc("skipped", "service_queues")
+        queue_metas.append((sq.id, sq.department_id, sq.medical_service_id, qcode, base_service_min))
 
-        # Seed 14 days of synthetic completed tickets if queue has < 20 demo tickets
-        existing_demo_tix = db.session.execute(
-            db.select(func.count(QueueTicket.id)).filter_by(queue_id=sq.id, is_demo=True)
-        ).scalar_one()
-        if existing_demo_tix < 20:
-            prefix = qcode.replace("Q-", "")
-            # Daily rush hour pattern: morning peak 9, 10, 11 (2-3 tokens/hr) & afternoon 15, 16 (1-2/hr) + calm 13, 18
-            rush_hours = [8, 9, 9, 10, 10, 10, 11, 11, 13, 15, 15, 16, 18]
-            for day_offset in range(13, 0, -1):
-                op_day = (now_local - timedelta(days=day_offset)).date()
-                for seq_idx, hr in enumerate(rush_hours, start=1):
-                    # Skip some afternoon tickets on weekends for realistic weekday variance
-                    if op_day.weekday() == 6 and hr >= 14:
-                        continue
-                    issued_local = now_local.replace(
-                        year=op_day.year,
-                        month=op_day.month,
-                        day=op_day.day,
-                        hour=hr,
-                        minute=(seq_idx * 4) % 55,
-                        second=0,
-                        microsecond=0,
+    for queue_id, dept_id, svc_id, qcode, base_service_min in queue_metas:
+        prefix = qcode.replace("Q-", "")
+        rush_hours = [8, 9, 9, 10, 10, 10, 11, 11, 13, 15, 15, 16, 18]
+        planned_specs = []
+        for day_offset in range(13, 0, -1):
+            op_day = (now_local - timedelta(days=day_offset)).date()
+            for seq_idx, hr in enumerate(rush_hours, start=1):
+                if op_day.weekday() == 6 and hr >= 14:
+                    continue
+                issued_local = now_local.replace(
+                    year=op_day.year,
+                    month=op_day.month,
+                    day=op_day.day,
+                    hour=hr,
+                    minute=(seq_idx * 4) % 55,
+                    second=0,
+                    microsecond=0,
+                )
+                issued_utc = issued_local.astimezone(timezone.utc)
+                wait_min = 18 + (seq_idx % 7) if hr in {9, 10, 11} else 7 + (seq_idx % 5)
+                svc_min = base_service_min + (seq_idx % 4)
+                started_utc = issued_utc + timedelta(minutes=wait_min)
+                done_utc = started_utc + timedelta(minutes=svc_min)
+                planned_specs.append(
+                    {
+                        "bucket": "historical_demo_tickets",
+                        "operating_date": op_day,
+                        "token_number": f"{prefix}-{day_offset:02d}{seq_idx:02d}",
+                        "priority_level": "Priority" if seq_idx % 7 == 0 else "Standard",
+                        "status": "Completed",
+                        "issued_at": issued_utc,
+                        "checked_in_at": issued_utc + timedelta(minutes=1),
+                        "called_at": started_utc - timedelta(minutes=2),
+                        "service_started_at": started_utc,
+                        "completed_at": done_utc,
+                        "event_occurred_at": done_utc,
+                        "event_notes": "[DEMO] Synthetic historical completion for rush-hour analytics.",
+                    }
+                )
+
+        today_op = now_local.date()
+        today_active_specs = [
+            (f"{prefix}-901", "In Service", "Standard", 18),
+            (f"{prefix}-902", "Called", "Priority", 14),
+            (f"{prefix}-903", "Waiting", "Standard", 10),
+            (f"{prefix}-904", "Waiting", "Standard", 6),
+            (f"{prefix}-905", "Checked In", "Standard", 3),
+        ]
+        for tok_num, st, prio, mins_ago in today_active_specs:
+            iss = utcnow() - timedelta(minutes=mins_ago)
+            planned_specs.append(
+                {
+                    "bucket": "today_active_demo_tickets",
+                    "operating_date": today_op,
+                    "token_number": tok_num,
+                    "priority_level": prio,
+                    "status": st,
+                    "issued_at": iss,
+                    "checked_in_at": iss + timedelta(minutes=1),
+                    "called_at": iss + timedelta(minutes=3) if st in {"Called", "In Service"} else None,
+                    "service_started_at": iss + timedelta(minutes=4) if st == "In Service" else None,
+                    "completed_at": None,
+                    "event_occurred_at": iss,
+                    "event_notes": "[DEMO] Simulated active today queue token.",
+                }
+            )
+
+        # Heal any previously committed tickets whose QueueStatusEvent was interrupted mid-run
+        def _heal_missing_events():
+            existing_rows = db.session.execute(
+                db.select(QueueTicket.id, QueueTicket.operating_date, QueueTicket.token_number).filter_by(
+                    queue_id=queue_id
+                )
+            ).all()
+            existing_map = {(r.operating_date, r.token_number): r.id for r in existing_rows}
+            if not existing_map:
+                return 0
+            existing_event_ids = set(
+                db.session.execute(
+                    db.select(QueueStatusEvent.ticket_id).filter(
+                        QueueStatusEvent.ticket_id.in_(list(existing_map.values()))
                     )
-                    issued_utc = issued_local.astimezone(timezone.utc)
-                    # Morning hours have slightly higher wait
-                    wait_min = 18 + (seq_idx % 7) if hr in {9, 10, 11} else 7 + (seq_idx % 5)
-                    svc_min = base_service_min + (seq_idx % 4)
-                    started_utc = issued_utc + timedelta(minutes=wait_min)
-                    done_utc = started_utc + timedelta(minutes=svc_min)
-                    tok_num = f"{prefix}-{day_offset:02d}{seq_idx:02d}"
-                    t = QueueTicket(
-                        hospital_id=hosp.id,
-                        queue_id=sq.id,
-                        department_id=sq.department_id,
-                        medical_service_id=sq.medical_service_id,
-                        operating_date=op_day,
-                        token_number=tok_num,
-                        access_code_hash=demo_lookup_hash,
-                        priority_level="Priority" if seq_idx % 7 == 0 else "Standard",
-                        status="Completed",
-                        is_demo=True,
-                        issued_at=issued_utc,
-                        checked_in_at=issued_utc + timedelta(minutes=1),
-                        called_at=started_utc - timedelta(minutes=2),
-                        service_started_at=started_utc,
-                        completed_at=done_utc,
-                    )
-                    db.session.add(t)
-                    db.session.flush()
-                    db.session.add(
+                ).scalars().all()
+            )
+            spec_by_key = {(s["operating_date"], s["token_number"]): s for s in planned_specs}
+            healed_events = []
+            for key, tid in existing_map.items():
+                if tid not in existing_event_ids and key in spec_by_key:
+                    sp = spec_by_key[key]
+                    healed_events.append(
                         QueueStatusEvent(
-                            ticket_id=t.id,
+                            ticket_id=tid,
                             from_status=None,
-                            to_status="Completed",
-                            occurred_at=done_utc,
-                            notes="[DEMO] Synthetic historical completion for rush-hour analytics.",
+                            to_status=sp["status"],
+                            occurred_at=sp["event_occurred_at"],
+                            notes=sp["event_notes"],
                         )
                     )
-                    inc("created", "historical_demo_tickets")
+            if healed_events:
+                db.session.add_all(healed_events)
+                db.session.commit()
+            return len(healed_events)
 
-            # Add today's active simulated tokens (In Service, Called, Waiting)
-            today_op = now_local.date()
-            today_active_specs = [
-                (f"{prefix}-901", "In Service", "Standard", 18),
-                (f"{prefix}-902", "Called", "Priority", 14),
-                (f"{prefix}-903", "Waiting", "Standard", 10),
-                (f"{prefix}-904", "Waiting", "Standard", 6),
-                (f"{prefix}-905", "Checked In", "Standard", 3),
-            ]
-            for tok_num, st, prio, mins_ago in today_active_specs:
-                exists_today = db.session.execute(
-                    db.select(QueueTicket).filter_by(
-                        hospital_id=hosp.id, queue_id=sq.id, operating_date=today_op, token_number=tok_num
-                    )
-                ).scalar_one_or_none()
-                if exists_today is None:
-                    iss = utcnow() - timedelta(minutes=mins_ago)
-                    t = QueueTicket(
-                        hospital_id=hosp.id,
-                        queue_id=sq.id,
-                        department_id=sq.department_id,
-                        medical_service_id=sq.medical_service_id,
-                        operating_date=today_op,
-                        token_number=tok_num,
-                        access_code_hash=demo_lookup_hash,
-                        priority_level=prio,
-                        status=st,
-                        is_demo=True,
-                        issued_at=iss,
-                        checked_in_at=iss + timedelta(minutes=1),
-                        called_at=iss + timedelta(minutes=3) if st in {"Called", "In Service"} else None,
-                        service_started_at=iss + timedelta(minutes=4) if st == "In Service" else None,
-                    )
-                    db.session.add(t)
-                    db.session.flush()
-                    db.session.add(
-                        QueueStatusEvent(
-                            ticket_id=t.id,
-                            from_status=None,
-                            to_status=st,
-                            occurred_at=iss,
-                            notes="[DEMO] Simulated active today queue token.",
+        healed_cnt = _run_db_step_with_retry(_heal_missing_events)
+        if healed_cnt:
+            inc("created", "healed_queue_events", healed_cnt)
+
+        # Insert remaining missing tickets + events in bounded, idempotent batches
+        for start_idx in range(0, len(planned_specs), batch_size):
+            chunk = planned_specs[start_idx : start_idx + batch_size]
+
+            def _insert_chunk(specs_chunk=chunk):
+                existing_keys = set(
+                    db.session.execute(
+                        db.select(QueueTicket.operating_date, QueueTicket.token_number).filter_by(
+                            queue_id=queue_id
                         )
-                    )
-                    inc("created", "today_active_demo_tickets")
-        else:
-            inc("skipped", "demo_tickets")
+                    ).all()
+                )
+                to_insert = [
+                    sp for sp in specs_chunk if (sp["operating_date"], sp["token_number"]) not in existing_keys
+                ]
+                skipped_cnt = len(specs_chunk) - len(to_insert)
+                if not to_insert:
+                    return 0, 0, skipped_cnt
 
-    db.session.commit()
+                ticket_objs = [
+                    QueueTicket(
+                        hospital_id=hosp_id,
+                        queue_id=queue_id,
+                        department_id=dept_id,
+                        medical_service_id=svc_id,
+                        operating_date=sp["operating_date"],
+                        token_number=sp["token_number"],
+                        access_code_hash=demo_lookup_hash,
+                        priority_level=sp["priority_level"],
+                        status=sp["status"],
+                        is_demo=True,
+                        issued_at=sp["issued_at"],
+                        checked_in_at=sp["checked_in_at"],
+                        called_at=sp["called_at"],
+                        service_started_at=sp["service_started_at"],
+                        completed_at=sp["completed_at"],
+                    )
+                    for sp in to_insert
+                ]
+                db.session.add_all(ticket_objs)
+                # Single batched flush (insertmanyvalues) populates primary keys without per-row round trips
+                db.session.flush()
+
+                event_objs = [
+                    QueueStatusEvent(
+                        ticket_id=t_obj.id,
+                        from_status=None,
+                        to_status=sp["status"],
+                        occurred_at=sp["event_occurred_at"],
+                        notes=sp["event_notes"],
+                    )
+                    for t_obj, sp in zip(ticket_objs, to_insert)
+                ]
+                db.session.add_all(event_objs)
+                db.session.commit()
+
+                hist_cnt = sum(1 for sp in to_insert if sp["bucket"] == "historical_demo_tickets")
+                today_cnt = len(to_insert) - hist_cnt
+                return hist_cnt, today_cnt, skipped_cnt
+
+            hist_created, today_created, chunk_skipped = _run_db_step_with_retry(_insert_chunk)
+            if hist_created:
+                inc("created", "historical_demo_tickets", hist_created)
+            if today_created:
+                inc("created", "today_active_demo_tickets", today_created)
+            if chunk_skipped:
+                inc("skipped", "demo_tickets", chunk_skipped)
+
     return stats
 
 
@@ -944,21 +1063,29 @@ def bootstrap_isolated_demo_environment(*, demo_password=None, confirm_isolated_
             "Refusing to run demo bootstrap: database contains non-demo user accounts or genuine patient feedback."
         )
 
-    ensure_reference_data()
-    core_stats = seed_demo_data(demo_password=demo_password)
-    hosp = db.session.execute(db.select(Hospital).filter_by(code=DEMO_HOSPITAL_CODE)).scalar_one()
-    selected_eq, updated_eq = publish_demo_equipment_for_hospital(hosp)
-    db.session.commit()
-    portal_stats = seed_patient_demo_data()
-    tz_stats = update_demo_hospital_timezone()
-    fb_stats = seed_demo_feedback_data()
+    def _step_core_seed():
+        ensure_reference_data()
+        return seed_demo_data(demo_password=demo_password)
 
-    core_verify = verify_demo_data()
-    portal_verify = verify_patient_demo_data()
-    fb_verify = verify_demo_feedback_data()
+    core_stats = _run_db_step_with_retry(_step_core_seed)
+
+    def _step_publish_eq():
+        hosp_obj = db.session.execute(db.select(Hospital).filter_by(code=DEMO_HOSPITAL_CODE)).scalar_one()
+        sel_eq, upd_eq = publish_demo_equipment_for_hospital(hosp_obj)
+        db.session.commit()
+        return len(sel_eq), upd_eq
+
+    published_eq_count, updated_eq = _run_db_step_with_retry(_step_publish_eq)
+    portal_stats = seed_patient_demo_data()
+    tz_stats = _run_db_step_with_retry(update_demo_hospital_timezone)
+    fb_stats = _run_db_step_with_retry(seed_demo_feedback_data)
+
+    core_verify = _run_db_step_with_retry(verify_demo_data)
+    portal_verify = _run_db_step_with_retry(verify_patient_demo_data)
+    fb_verify = _run_db_step_with_retry(verify_demo_feedback_data)
     return {
         "core_created": core_stats["created"],
-        "published_equipment": len(selected_eq),
+        "published_equipment": published_eq_count,
         "updated_equipment": updated_eq,
         "portal_created": portal_stats["created"],
         "timezone": tz_stats["new_timezone"],
