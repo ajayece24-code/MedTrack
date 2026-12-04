@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}Contact &amp; Support | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="text-center mb-4">
+        <span class="text-uppercase fw-bold small text-primary">Support Portal</span>
+        <h1 class="text-primary fw-bold mt-1 mb-2"><i class="bi bi-headset me-2"></i>Contact &amp; Support</h1>
+        <p class="text-muted mb-0">Get assistance with the MedTrack Hospital Asset Management System.</p>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <h2 class="h4 fw-bold text-primary mb-3"><i class="bi bi-building me-2"></i>MedTrack Support Desk</h2>
+                        <p class="text-muted small">
+                            For equipment registry inquiries, maintenance coordination, QR asset tagging, or account support,
+                            submit a message to the hospital system administration queue.
+                        </p>
+                        <hr>
+                        <ul class="list-unstyled small d-flex flex-column gap-3 mb-0">
+                            <li class="d-flex align-items-start gap-2">
+                                <i class="bi bi-envelope-fill text-primary mt-1"></i>
+                                <div>
+                                    <div class="fw-bold text-dark">Support Email</div>
+                                    <span class="text-muted">support@medtrack.example</span>
+                                </div>
+                            </li>
+                            <li class="d-flex align-items-start gap-2">
+                                <i class="bi bi-shield-check text-primary mt-1"></i>
+                                <div>
+                                    <div class="fw-bold text-dark">Privacy &amp; Data Boundary</div>
+                                    <span class="text-muted">Do not include patient health information or passwords.</span>
+                                </div>
+                            </li>
+                            <li class="d-flex align-items-start gap-2">
+                                <i class="bi bi-file-earmark-text text-primary mt-1"></i>
+                                <div>
+                                    <div class="fw-bold text-dark">Helpful Details</div>
+                                    <span class="text-muted">Include equipment ID or department name when reporting an asset issue.</span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="alert alert-warning mt-4 mb-0 small">
+                        <strong><i class="bi bi-exclamation-triangle-fill me-1"></i>Urgent Equipment Issue:</strong>
+                        For critical clinical equipment failures, notify your facility's internal biomedical team directly.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4">
+                    <h2 class="h4 fw-bold mb-3"><i class="bi bi-chat-square-text me-2 text-primary"></i>Send a Message</h2>
+                    <form method="POST" action="{{ url_for('contact') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="source" value="contact">
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="contactName">Name *</label>
+                            <input id="contactName" type="text" name="name" class="form-control"
+                                   value="{{ contact_form_data.get('name', '') if contact_form_data is defined else '' }}"
+                                   minlength="2" maxlength="150" placeholder="Enter your name" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="contactEmail">Email *</label>
+                            <input id="contactEmail" type="email" name="email" class="form-control"
+                                   value="{{ contact_form_data.get('email', '') if contact_form_data is defined else '' }}"
+                                   maxlength="255" placeholder="Enter your email" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="contactIssue">Issue Type *</label>
+                            {% set selected_subj = contact_form_data.get('subject', '') if contact_form_data is defined else '' %}
+                            <select id="contactIssue" name="subject" class="form-select" required>
+                                <option value="">Select an issue</option>
+                                {% for issue in CONTACT_ISSUES %}
+                                <option value="{{ issue }}" {% if selected_subj == issue %}selected{% endif %}>{{ issue }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold" for="contactMessage">Message *</label>
+                            <textarea id="contactMessage" name="message" class="form-control" rows="5"
+                                      minlength="5" maxlength="4000" placeholder="Describe your issue without patient details..." required>{{ contact_form_data.get('message', '') if contact_form_data is defined else '' }}</textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-send me-1"></i>Send Message
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

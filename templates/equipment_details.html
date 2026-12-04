@@ -1,0 +1,669 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}{{ equipment.name }} | MedTrack{% endblock %}
+
+{% block content %}
+<div class="{{ 'py-2' if current_role_name == 'Viewer' else 'page-container' }}">
+    <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="{{ 'h4 text-primary fw-bold mb-1' if current_role_name == 'Viewer' else 'page-title mb-1' }}">
+                <i class="bi bi-hdd-stack me-2"></i>Equipment Details
+            </h1>
+            <p class="text-muted mb-0 small">Asset profile, compliance status, warranty tracking, and service records.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 no-print">
+            <a href="{{ url_for('equipment_qr_png', equipment_id=equipment.equipment_code, download=1) }}"
+               class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-qr-code me-1"></i>Download QR
+            </a>
+            <a href="{{ url_for('maintenance.equipment_service_report_pdf', equipment_id=equipment.equipment_code) }}"
+               class="btn btn-sm btn-outline-success">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Service PDF
+            </a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Dashboard
+            </a>
+        </div>
+    </div>
+
+    {% if (maint_status_info and maint_status_info.state in ['overdue', 'today']) or (cal_status_info and cal_status_info.state in ['overdue', 'today']) or (warranty_status_info and warranty_status_info.state in ['expired', 'soon']) %}
+    <div class="d-flex flex-column gap-2 mb-3">
+        {% if maint_status_info and maint_status_info.state in ['overdue', 'today'] %}
+        <div class="alert alert-danger py-2 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-exclamation-octagon-fill me-2"></i><strong>Maintenance Alert:</strong> {{ maint_status_info.label }} (Scheduled: {{ maint_status_info.due_date.isoformat() }}).</span>
+            <span class="badge bg-danger">Overdue</span>
+        </div>
+        {% endif %}
+        {% if cal_status_info and cal_status_info.state in ['overdue', 'today'] %}
+        <div class="alert alert-danger py-2 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-rulers me-2"></i><strong>Calibration Alert:</strong> {{ cal_status_info.label }} (Due: {{ cal_status_info.due_date.isoformat() }}).</span>
+            <span class="badge bg-danger">Calibration Action Due</span>
+        </div>
+        {% endif %}
+        {% if warranty_status_info and warranty_status_info.state in ['expired', 'soon'] %}
+        <div class="alert alert-{{ 'danger' if warranty_status_info.state == 'expired' else 'warning' }} py-2 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-shield-exclamation me-2"></i><strong>Warranty Status:</strong> Expires {{ equipment.warranty_expiry_date.isoformat() }} ({{ warranty_status_info.label }}).</span>
+            <span class="badge bg-{{ 'danger' if warranty_status_info.state == 'expired' else 'warning text-dark' }}">{{ 'Expired' if warranty_status_info.state == 'expired' else 'Expiring Soon' }}</span>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Equipment Information -->
+    <div class="main-card">
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+            <div>
+                <h2 class="fw-bold mb-1">{{ equipment.name }}</h2>
+                <span class="text-muted small">
+                    ID: <strong>{{ equipment.equipment_code }}</strong>
+                    {% if equipment.serial_number %} • S/N: <strong>{{ equipment.serial_number }}</strong>{% endif %}
+                    {% if equipment.category_name %} • {{ equipment.category_name }}{% endif %}
+                </span>
+            </div>
+
+            <div>
+                {% if equipment.status == "Available" %}
+                    <span class="badge bg-success fs-6">🟢 Available</span>
+                {% elif equipment.status == "In Use" %}
+                    <span class="badge bg-primary fs-6">🔵 In Use</span>
+                {% elif equipment.status in ["Under Maintenance", "Maintenance"] %}
+                    <span class="badge bg-warning text-dark fs-6">🟡 {{ equipment.status }}</span>
+                {% elif equipment.status == "Out of Service" %}
+                    <span class="badge bg-secondary fs-6">🟠 Out of Service</span>
+                {% elif equipment.status == "Missing" %}
+                    <span class="badge bg-danger fs-6">🔴 Missing</span>
+                {% elif equipment.status == "Retired" %}
+                    <span class="badge bg-dark fs-6">⚫ Retired</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="row g-4 mb-3">
+            {% if equipment.image_path %}
+            <div class="col-md-4 text-center">
+                <div class="border rounded p-2 bg-light h-100 d-flex flex-column justify-content-center align-items-center">
+                    <img src="{{ url_for('static', filename=equipment.image_path) }}"
+                         alt="{{ equipment.name }}"
+                         class="img-fluid rounded" style="max-height: 210px; object-fit: contain;">
+                    <small class="text-muted mt-2">Equipment Image</small>
+                </div>
+            </div>
+            {% endif %}
+            <div class="col-md-{{ '5' if equipment.image_path else '8' }}">
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <div class="info-box">
+                            <div class="info-label">Equipment ID</div>
+                            <div class="info-value">{{ equipment.equipment_code }}</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="info-box">
+                            <div class="info-label">Category</div>
+                            <div class="info-value">{{ equipment.category_name or "—" }}</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="info-box">
+                            <div class="info-label">Manufacturer</div>
+                            <div class="info-value">{{ equipment.manufacturer or "—" }}</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="info-box">
+                            <div class="info-label">Model / Serial Number</div>
+                            <div class="info-value">
+                                {{ equipment.model_number or "—" }} / {{ equipment.serial_number or "—" }}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="info-box">
+                            <div class="info-label">Department</div>
+                            <div class="info-value">{{ equipment.department_name }}</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="info-box">
+                            <div class="info-label">Physical Location</div>
+                            {% if equipment.location %}
+                                <div class="fw-semibold">{{ equipment.location.name }}</div>
+                                <small class="text-muted">
+                                    {{ equipment.location.display_building or "—" }}
+                                    {% if equipment.location.display_floor %} • {{ equipment.location.display_floor }}{% endif %}
+                                    {% if equipment.location.room_number %} • Room {{ equipment.location.room_number }}{% endif %}
+                                </small>
+                            {% else %}
+                                <div class="text-muted">Unassigned</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-{{ '3' if equipment.image_path else '4' }} text-center">
+                <div class="border rounded p-3 bg-light h-100 d-flex flex-column justify-content-center align-items-center">
+                    <img src="{{ url_for('equipment_qr_png', equipment_id=equipment.equipment_code) }}"
+                         alt="QR Code for {{ equipment.equipment_code }}"
+                         class="img-fluid mb-2" style="max-width: 150px;">
+                    <small class="text-muted mb-2">Asset QR Token</small>
+                    <a href="{{ url_for('equipment_qr_png', equipment_id=equipment.equipment_code, download=1) }}"
+                       class="btn btn-sm btn-outline-primary">⬇️ Download QR</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Supplier</div>
+                    <div class="fw-semibold">{{ equipment.supplier_name or "—" }}</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Purchase Date / Cost</div>
+                    <div class="fw-semibold">
+                        {{ equipment.purchase_date.isoformat() if equipment.purchase_date else "—" }}
+                        {% if equipment.purchase_cost is not none %} • ${{ "%.2f"|format(equipment.purchase_cost) }}{% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Warranty Period &amp; Remaining</div>
+                    <div class="fw-semibold">
+                        {{ equipment.warranty_start_date.isoformat() if equipment.warranty_start_date else "—" }}
+                        →
+                        {{ equipment.warranty_expiry_date.isoformat() if equipment.warranty_expiry_date else "—" }}
+                    </div>
+                    {% if warranty_status_info %}
+                    <div class="mt-1">
+                        <span class="badge bg-{{ 'danger' if warranty_status_info.state == 'expired' else ('warning text-dark' if warranty_status_info.state == 'soon' else 'success-subtle text-success border border-success-subtle') }}">
+                            {{ warranty_status_info.label }}
+                        </span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Installation Date</div>
+                    <div class="fw-semibold">{{ equipment.installation_date.isoformat() if equipment.installation_date else "—" }}</div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Condition</div>
+                    <div class="fw-semibold">{{ equipment.condition or "Good" }}</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Maintenance Frequency</div>
+                    <div class="fw-semibold">{{ equipment.maintenance_frequency or "Not set" }}</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Last Maintenance</div>
+                    <div class="fw-semibold">{{ equipment.last_maintenance_date_str or "—" }}</div>
+                    {% if latest_maint_record_date is defined %}
+                    <small class="text-muted d-block mt-1">
+                        Latest logged record: {{ latest_maint_record_date.isoformat() if latest_maint_record_date else "None recorded" }}
+                    </small>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="info-box">
+                    <div class="info-label">Next Maintenance / Calibration</div>
+                    <div class="info-value">
+                        {% if equipment.maintenance_date %}
+                        📅 {{ equipment.maintenance_date_str }}
+                        {% if maint_status_info %}
+                        <span class="badge bg-{{ 'danger' if maint_status_info.state in ['overdue', 'today'] else ('warning text-dark' if maint_status_info.state == 'soon' else 'light text-dark border') }} ms-1">
+                            {{ 'Overdue ' ~ maint_status_info.days ~ 'd' if maint_status_info.state == 'overdue' else ('Due Today' if maint_status_info.state == 'today' else ('Due ' ~ maint_status_info.days ~ 'd' if maint_status_info.state == 'soon' else 'Scheduled')) }}
+                        </span>
+                        {% endif %}
+                        {% else %}
+                        <span class="text-muted">Maint: —</span>
+                        {% endif %}
+                        <br>
+                        <small>
+                            Cal: {{ equipment.next_calibration_date.isoformat() if equipment.next_calibration_date else "—" }}
+                            {% if cal_status_info %}
+                            <span class="badge bg-{{ 'danger' if cal_status_info.state in ['overdue', 'today'] else ('warning text-dark' if cal_status_info.state == 'soon' else 'success-subtle text-success border') }} ms-1">
+                                {{ 'Overdue ' ~ cal_status_info.days ~ 'd' if cal_status_info.state == 'overdue' else ('Due Today' if cal_status_info.state == 'today' else ('Due ' ~ cal_status_info.days ~ 'd' if cal_status_info.state == 'soon' else 'Compliant')) }}
+                            </span>
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="info-box">
+                    <div class="info-label">Safety Classification &amp; Historical Clearance</div>
+                    <div class="fw-semibold">
+                        {% if equipment.is_safety_critical %}
+                            <span class="badge bg-danger">Safety-Critical</span>
+                            <span class="badge bg-{{ 'success' if equipment.safety_inspection_status == 'Approved' else ('warning text-dark' if equipment.safety_inspection_status == 'Pending Inspection' else 'secondary') }} ms-1">
+                                {{ equipment.safety_inspection_status or "No recorded inspection" }}
+                            </span>
+                            {% if equipment.last_inspection_at %}
+                            <small class="d-block text-muted mt-1">
+                                Historical inspection: {{ equipment.last_inspection_at.strftime('%Y-%m-%d %H:%M UTC') }}
+                                {% if equipment.last_inspection_by_user %} by {{ equipment.last_inspection_by_user.username }}{% endif %}
+                                (separate from current maintenance schedule)
+                            </small>
+                            {% endif %}
+                        {% else %}
+                            Standard Asset
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {% if equipment.description %}
+            <div class="col-md-4">
+                <div class="info-box">
+                    <div class="info-label">Description</div>
+                    <div>{{ equipment.description }}</div>
+                </div>
+            </div>
+            {% endif %}
+            <div class="col-md-{{ '4' if equipment.description else '8' }}">
+                <div class="info-box">
+                    <div class="info-label">Current Maintenance Notes</div>
+                    {% if equipment.maintenance_notes %}
+                        <div class="fw-semibold">{{ equipment.maintenance_notes }}</div>
+                    {% else %}
+                        <div class="text-muted">No notes available</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        {% if maint_date_discrepancy %}
+        <div class="alert alert-warning mt-3 mb-0 small">
+            <i class="bi bi-info-circle-fill me-1"></i>
+            <strong>Maintenance Record Date Discrepancy:</strong>
+            The asset's summary field lists Last Maintenance as <strong>{{ equipment.last_maintenance_date_str }}</strong>,
+            whereas the latest logged maintenance record in service history is
+            <strong>{{ latest_maint_record_date.isoformat() if latest_maint_record_date else "none on file" }}</strong>.
+        </div>
+        {% endif %}
+
+        {% if equipment.is_safety_critical and equipment.safety_inspection_status == "Pending Inspection" %}
+        <div class="alert alert-warning mt-3 mb-0">
+            <strong>⚠️ Safety-Critical Inspection Pending:</strong>
+            This asset cannot be returned to operational status without authorized inspection approval.
+        </div>
+        {% endif %}
+
+        {% if equipment.status == "Retired" %}
+        <div class="alert alert-secondary mt-3 mb-0">
+            <strong>Asset Retired</strong>
+            {% if equipment.retired_at %} on {{ equipment.retired_at.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}
+            {% if equipment.retirement_reason %} — Reason: {{ equipment.retirement_reason }}{% endif %}
+        </div>
+        {% endif %}
+
+        <div class="mt-4 d-flex gap-2 flex-wrap align-items-center">
+            {% if has_permission(PERM_EQUIPMENT_WRITE) %}
+            <a href="{{ url_for('edit_equipment', equipment_id=equipment.equipment_code) }}" class="btn btn-primary">✏️ Edit Equipment</a>
+            {% endif %}
+            <a href="{{ url_for('maintenance.equipment_service_report', equipment_id=equipment.equipment_code) }}" class="btn btn-outline-dark">🖨️ Service History Report</a>
+            <a href="{{ url_for('maintenance.equipment_service_report_pdf', equipment_id=equipment.equipment_code) }}" class="btn btn-outline-success">⬇️ Service PDF</a>
+            {% if has_permission(PERM_EQUIPMENT_DELETE) and equipment.status != "Retired" %}
+            <form method="POST"
+                  action="{{ url_for('retire_equipment', equipment_id=equipment.equipment_code) }}"
+                  class="d-inline-flex gap-2 align-items-center"
+                  data-confirm="Retire equipment '{{ equipment.equipment_code }}' while preserving all maintenance and audit history?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="retirement_reason" class="form-control form-control-sm" style="width: 210px;"
+                       placeholder="Retirement reason (optional)">
+                <button type="submit" class="btn btn-outline-warning text-dark">🛑 Retire Asset</button>
+            </form>
+            {% endif %}
+            {% if has_permission(PERM_EQUIPMENT_DELETE) %}
+            <form method="POST"
+                  action="{{ url_for('delete_equipment', equipment_id=equipment.equipment_code) }}"
+                  class="d-inline"
+                  data-confirm="Are you sure you want to delete this equipment? Any associated maintenance history records will also be permanently deleted.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-danger">🗑️ Delete Equipment</button>
+            </form>
+            {% endif %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">← Back to Dashboard</a>
+        </div>
+    </div>
+
+    {% if equipment.is_safety_critical and has_permission(PERM_EQUIPMENT_INSPECT) and equipment.status != "Retired" %}
+    <div class="main-card">
+        <h2 class="fw-bold text-danger mb-3">🛡️ Authorized Safety Inspection &amp; Clearance</h2>
+        <form method="POST" action="{{ url_for('maintenance.safety_inspection', equipment_id=equipment.equipment_code) }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-md-3">
+                <label class="form-label fw-semibold" for="eq_insp_decision">Decision</label>
+                <select id="eq_insp_decision" name="decision" class="form-select" required>
+                    <option value="Approved">Approved</option>
+                    <option value="Rejected">Rejected</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold" for="eq_insp_status">Operational Status</label>
+                <select id="eq_insp_status" name="target_status" class="form-select">
+                    <option value="Available">Available</option>
+                    <option value="In Use">In Use</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold" for="eq_insp_notes">Inspection Notes</label>
+                <input id="eq_insp_notes" type="text" name="inspection_notes" class="form-control" placeholder="Safety verification notes">
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="submit" class="btn btn-dark w-100">Submit</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if has_permission(PERM_EQUIPMENT_ASSIGN) and equipment.status != "Retired" %}
+    <!-- Allocate / Transfer Equipment -->
+    <div class="main-card">
+        <h2 class="fw-bold mb-3">🔄 Allocate / Transfer Equipment</h2>
+        <form method="POST" action="{{ url_for('hospital_admin.assign_equipment_location') }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="equipment_code" value="{{ equipment.equipment_code }}">
+            <input type="hidden" name="next" value="details">
+            <div class="col-md-2">
+                <label class="form-label fw-semibold" for="assignment_type">Action Type</label>
+                <select id="assignment_type" name="assignment_type" class="form-select">
+                    <option value="Allocation">Allocation</option>
+                    <option value="Transfer">Transfer</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold" for="assign_dept_id">Target Department</label>
+                <select id="assign_dept_id" name="department_id" class="form-select" required>
+                    {% for dept in departments|default([]) %}
+                    <option value="{{ dept.id }}" {% if dept.id == equipment.department_id %}selected{% endif %}>{{ dept.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold" for="assign_loc_id">Target Location</label>
+                <select id="assign_loc_id" name="location_id" class="form-select">
+                    <option value="">No Specific Location</option>
+                    {% for loc in locations|default([]) %}
+                    <option value="{{ loc.id }}" {% if loc.id == equipment.location_id %}selected{% endif %}>{{ loc.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-semibold" for="assign_user_id">Custodian</label>
+                <select id="assign_user_id" name="assigned_to_user_id" class="form-select">
+                    <option value="">None</option>
+                    {% for usr in users|default([]) %}
+                    <option value="{{ usr.id }}">{{ usr.full_name or usr.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="submit" class="btn btn-primary w-100">Save Assignment</button>
+            </div>
+            <div class="col-12">
+                <input type="text" name="notes" class="form-control" placeholder="Reason or handover notes (optional)">
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
+    <!-- Allocation & Transfer History -->
+    <div class="history-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="fw-bold mb-0">📍 Allocation & Transfer History</h2>
+            <span class="badge bg-secondary">{{ assignments|length if assignments else 0 }} Record(s)</span>
+        </div>
+        {% if assignments %}
+        <div class="table-responsive">
+            <table class="table table-striped table-hover mb-0">
+                <thead class="table-primary">
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>From</th>
+                        <th>To Department / Location</th>
+                        <th>Custodian</th>
+                        <th>Status / Returned</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for asn in assignments %}
+                    <tr>
+                        <td>{{ asn.assigned_at.strftime('%Y-%m-%d %H:%M') if asn.assigned_at else '—' }}</td>
+                        <td><span class="badge bg-{{ 'info text-dark' if asn.assignment_type == 'Transfer' else 'primary' }}">{{ asn.assignment_type }}</span></td>
+                        <td>{{ asn.from_department.name if asn.from_department else '—' }}{% if asn.from_location %} ({{ asn.from_location.name }}){% endif %}</td>
+                        <td>{{ asn.department.name if asn.department else '—' }}{% if asn.location %} ({{ asn.location.name }}){% endif %}</td>
+                        <td>{{ asn.assigned_to_user.username if asn.assigned_to_user else '—' }}</td>
+                        <td>{{ asn.returned_at.strftime('%Y-%m-%d %H:%M') if asn.returned_at else 'Active' }}</td>
+                        <td>{{ asn.notes or '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-info mb-0">No allocation or transfer records yet.</div>
+        {% endif %}
+    </div>
+
+    <!-- Complete Equipment Lifecycle History -->
+    <div class="history-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="fw-bold mb-0">📜 Equipment Lifecycle History</h2>
+            <span class="badge bg-dark">{{ history_entries|length if history_entries else 0 }} Event(s)</span>
+        </div>
+        {% if history_entries %}
+        <div class="table-responsive">
+            <table class="table table-striped table-hover mb-0">
+                <thead class="table-primary">
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Event</th>
+                        <th>User</th>
+                        <th>Summary</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in history_entries %}
+                    <tr>
+                        <td>{{ h.created_at.strftime('%Y-%m-%d %H:%M') if h.created_at else '—' }}</td>
+                        <td><span class="badge bg-secondary">{{ h.event_type }}</span></td>
+                        <td>{{ h.actor_user.username if h.actor_user else 'System' }}</td>
+                        <td class="fw-semibold">{{ h.summary }}</td>
+                        <td>{{ h.details or '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-info mb-0">No lifecycle history recorded yet.</div>
+        {% endif %}
+    </div>
+
+    {% if has_permission(PERM_MAINTENANCE_WRITE) %}
+    <!-- Add Maintenance Record -->
+    <div class="main-card">
+        <h2 class="fw-bold mb-4">🛠️ Add Maintenance Record</h2>
+
+        <form method="POST" action="{{ url_for('add_maintenance', equipment_id=equipment.equipment_code) }}" data-prevent-double-submit="true">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="maintenance_type">Type</label>
+                    <select id="maintenance_type" name="maintenance_type" class="form-select">
+                        {% for wt in WORK_ORDER_TYPES %}
+                        <option value="{{ wt }}">{{ wt }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="maintenance_date">Completion Date</label>
+                    <input id="maintenance_date" type="date" name="maintenance_date" class="form-control" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="maint_cost">Service Cost ($)</label>
+                    <input id="maint_cost" type="number" step="0.01" min="0" name="cost" class="form-control" placeholder="0.00">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="maint_parts">Spare Parts Used</label>
+                    <input id="maint_parts" type="text" name="spare_parts_used" class="form-control" placeholder="Optional">
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="maintenance_notes">Service Description / Maintenance Notes</label>
+                    <input id="maintenance_notes" type="text" name="maintenance_notes" class="form-control"
+                           placeholder="Example: Oil change and routine inspection" required>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-success mt-3">➕ Add Maintenance Record</button>
+        </form>
+    </div>
+    {% endif %}
+
+    <!-- Maintenance History -->
+    <div class="history-card">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="fw-bold mb-0">📋 Maintenance History</h2>
+            <span class="badge bg-primary">{{ pagination.total if pagination else maintenance_history|length }} Record(s)</span>
+        </div>
+
+        {% if maintenance_history %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>#</th>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Service Description</th>
+                            <th>Outcome</th>
+                            <th>Spare Parts</th>
+                            <th>Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in maintenance_history %}
+                        {% set svc_desc, svc_outcome = split_service_outcome(record.maintenance_notes) %}
+                        <tr>
+                            <td>{{ ((pagination.page - 1) * pagination.per_page) + loop.index if pagination else loop.index }}</td>
+                            <td class="fw-semibold text-nowrap">📅 {{ record.maintenance_date_str }}</td>
+                            <td class="text-nowrap">{{ record.maintenance_type or "Preventive" }}</td>
+                            <td>{{ svc_desc }}</td>
+                            <td class="text-nowrap">
+                                {% if svc_outcome %}
+                                <span class="badge bg-{{ 'success' if 'Pass' in svc_outcome or 'Oper' in svc_outcome else ('warning text-dark' if 'Hold' in svc_outcome or 'Pend' in svc_outcome else 'secondary') }}">{{ svc_outcome }}</span>
+                                {% else %}—{% endif %}
+                            </td>
+                            <td>{{ record.spare_parts_used or "—" }}</td>
+                            <td>{{ "$%.2f"|format(record.cost) if record.cost is not none else "—" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'equipment_details', 'page', {'equipment_id': equipment.equipment_code}) }}
+        {% else %}
+            <div class="alert alert-info mb-0">
+                ℹ️ No maintenance history available for this equipment yet.
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Calibration Records -->
+    <div class="history-card">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="fw-bold mb-0">📏 Calibration Records</h2>
+            <span class="badge bg-secondary">{{ calibration_records|length }} Record(s)</span>
+        </div>
+
+        {% if has_permission(PERM_CALIBRATION_MANAGE) %}
+        <form method="POST" action="{{ url_for('add_calibration', equipment_id=equipment.equipment_code) }}" class="mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="calibration_date">Calibration Date</label>
+                    <input id="calibration_date" type="date" name="calibration_date" class="form-control" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="next_due_date">Next Due Date</label>
+                    <input id="next_due_date" type="date" name="next_due_date" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="certificate_number">Certificate #</label>
+                    <input id="certificate_number" type="text" name="certificate_number" class="form-control" placeholder="Optional">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="cal_result">Result</label>
+                    <select id="cal_result" name="result" class="form-select">
+                        {% for res in CALIBRATION_RESULTS %}
+                        <option value="{{ res }}">{{ res }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-9">
+                    <input type="text" name="notes" class="form-control" placeholder="Calibration notes (optional)">
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-primary">➕ Add Calibration</button>
+                </div>
+            </div>
+        </form>
+        {% endif %}
+
+        {% if calibration_records %}
+        <div class="table-responsive">
+            <table class="table table-striped table-hover mb-0">
+                <thead class="table-primary">
+                    <tr>
+                        <th>Date</th>
+                        <th>Next Due</th>
+                        <th>Certificate</th>
+                        <th>Result</th>
+                        <th>Technician</th>
+                        <th>Notes</th>
+                        <th>File</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cal in calibration_records %}
+                    <tr>
+                        <td>{{ cal.calibration_date.isoformat() }}</td>
+                        <td>{{ cal.next_due_date.isoformat() if cal.next_due_date else "—" }}</td>
+                        <td>{{ cal.certificate_number or "—" }}</td>
+                        <td>{{ cal.result }}</td>
+                        <td>{{ cal.technician_name or (cal.performed_by_user.username if cal.performed_by_user else "—") }}</td>
+                        <td>{{ cal.notes or "—" }}</td>
+                        <td>
+                            {% if cal.certificate_file_path %}
+                            <a href="{{ url_for('maintenance.download_calibration_certificate', cal_id=cal.id) }}" class="btn btn-sm btn-outline-primary">⬇️</a>
+                            {% else %}—{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-info mb-0">No calibration records available for this equipment yet.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

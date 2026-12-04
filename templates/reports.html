@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+
+{% block title %}{{ report_data.definition.title }} | MedTrack Reports{% endblock %}
+
+{% block head_extra %}
+<style>
+@media print {
+    @page {
+        size: landscape;
+        margin: 12mm;
+        @bottom-right {
+            content: "Page " counter(page) " of " counter(pages);
+        }
+    }
+    .no-print {
+        display: none !important;
+    }
+    .report-print-card {
+        box-shadow: none !important;
+        border: 1px solid #dee2e6 !important;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="{{ 'py-2' if current_role_name == 'Viewer' else 'container py-4' }}">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 no-print">
+        <div>
+            <h1 class="h4 fw-bold text-primary mb-1"><i class="bi bi-file-earmark-bar-graph me-2"></i>Professional Reporting Center</h1>
+            <p class="text-muted small mb-0">
+                Generate, filter, print, and export scoped hospital asset, maintenance, and audit reports.
+                {% if total_report_count is defined and total_report_count > accessible_reports|length %}
+                Showing <strong>{{ accessible_reports|length }} authorized</strong> reports ({{ restricted_reports|length if restricted_reports is defined else (total_report_count - accessible_reports|length) }} financial/vendor restricted).
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ url_for('report') }}" class="btn btn-outline-secondary btn-sm">📋 Executive Summary</a>
+            <a href="{{ url_for('export_report', report_type=report_data.definition.slug, fmt='pdf', date_from=active_filters.raw_from, date_to=active_filters.raw_to, department=active_filters.department, category=active_filters.category, status=active_filters.status) }}" class="btn btn-danger btn-sm">⬇️ Export PDF</a>
+            <a href="{{ url_for('export_report', report_type=report_data.definition.slug, fmt='xlsx', date_from=active_filters.raw_from, date_to=active_filters.raw_to, department=active_filters.department, category=active_filters.category, status=active_filters.status) }}" class="btn btn-success btn-sm">📊 Export Excel</a>
+            <a href="{{ url_for('export_report', report_type=report_data.definition.slug, fmt='csv', date_from=active_filters.raw_from, date_to=active_filters.raw_to, department=active_filters.department, category=active_filters.category, status=active_filters.status) }}" class="btn btn-outline-primary btn-sm">📄 Export CSV</a>
+            <button type="button" data-print-action="1" class="btn btn-warning btn-sm">🖨️ Print</button>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Left Sidebar: Authorized Report Catalog -->
+        <div class="col-lg-3 no-print">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-primary text-white fw-semibold d-flex justify-content-between align-items-center">
+                    <span>Authorized Reports</span>
+                    <span class="badge bg-light text-primary">{{ accessible_reports|length }}{% if total_report_count is defined %}/{{ total_report_count }}{% endif %}</span>
+                </div>
+                <div class="card-body p-2">
+                    {% for group_name, items in grouped_reports.items() %}
+                    <div class="px-2 pt-2 pb-1 text-uppercase text-muted fw-bold" style="font-size: 0.72rem;">
+                        {{ group_name }}
+                    </div>
+                    <div class="list-group list-group-flush mb-2">
+                        {% for item in items %}
+                        <a href="{{ url_for('view_report', report_type=item.slug, date_from=active_filters.raw_from, date_to=active_filters.raw_to, department=active_filters.department, category=active_filters.category, status=active_filters.status) }}"
+                           class="list-group-item list-group-item-action py-2 px-2 d-flex justify-content-between align-items-center {% if item.slug == report_data.definition.slug %}active{% endif %}">
+                            <span class="small fw-semibold">{{ item.short_title }}</span>
+                            {% if item.is_sensitive %}
+                            <span class="badge {% if item.slug == report_data.definition.slug %}bg-light text-dark{% else %}bg-danger-subtle text-danger{% endif %}" title="Restricted sensitive report">🔒</span>
+                            {% endif %}
+                        </a>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+
+                    {% if restricted_reports is defined and restricted_reports %}
+                    <div class="px-2 pt-2 pb-1 text-uppercase text-danger fw-bold border-top mt-2" style="font-size: 0.72rem;">
+                        Restricted Financial / Vendor ({{ restricted_reports|length }})
+                    </div>
+                    <div class="list-group list-group-flush">
+                        {% for ritem in restricted_reports %}
+                        <div class="list-group-item py-2 px-2 d-flex justify-content-between align-items-center text-muted bg-light-subtle"
+                             title="Restricted to Hospital Admin / Biomedical Finance roles">
+                            <span class="small">{{ ritem.short_title }}</span>
+                            <span class="badge bg-secondary-subtle text-secondary border"><i class="bi bi-lock-fill"></i></span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Report Area -->
+        <div class="col-lg-9">
+            <!-- Filters -->
+            <div class="card shadow-sm border-0 mb-3 no-print">
+                <div class="card-body">
+                    <form method="GET" action="{{ url_for('view_report', report_type=report_data.definition.slug) }}" class="row g-2 align-items-end">
+                        <div class="col-6 col-xl-2 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="repDateFrom">From Date</label>
+                            <input type="date" id="repDateFrom" name="date_from" class="form-control form-control-sm" value="{{ active_filters.raw_from }}">
+                        </div>
+                        <div class="col-6 col-xl-2 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="repDateTo">To Date</label>
+                            <input type="date" id="repDateTo" name="date_to" class="form-control form-control-sm" value="{{ active_filters.raw_to }}">
+                        </div>
+                        <div class="col-12 col-xl-3 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="repDept">Department</label>
+                            <select id="repDept" name="department" class="form-select form-select-sm">
+                                <option value="">All Departments</option>
+                                {% for dept in filter_options.departments %}
+                                <option value="{{ dept }}" {% if active_filters.department == dept %}selected{% endif %}>{{ dept }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-xl-2 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="repCategory">Category</label>
+                            <select id="repCategory" name="category" class="form-select form-select-sm">
+                                <option value="">All Categories</option>
+                                {% for cat in filter_options.categories %}
+                                <option value="{{ cat }}" {% if active_filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-xl-2 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="repStatus">Equip. Status</label>
+                            <select id="repStatus" name="status" class="form-select form-select-sm">
+                                <option value="">All Statuses</option>
+                                {% for st in filter_options.statuses %}
+                                <option value="{{ st }}" {% if active_filters.status == st %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12 col-xl-auto col-md-4 d-flex gap-1">
+                            <button type="submit" class="btn btn-primary btn-sm px-3">Filter</button>
+                            <a href="{{ url_for('view_report', report_type=report_data.definition.slug) }}" class="btn btn-outline-secondary btn-sm" title="Reset filters">↻</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Official Report Document Sheet -->
+            <div class="card shadow-sm border-0 report-print-card">
+                <div class="card-body p-4">
+                    <!-- Proper Report Header & Hospital Information -->
+                    <div class="border-bottom pb-3 mb-3">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                            <div>
+                                <div class="text-uppercase text-primary fw-bold small">{{ report_data.hospital.name }} ({{ report_data.hospital.code }})</div>
+                                <h2 class="h4 fw-bold mb-1">
+                                    {{ report_data.definition.title }}
+                                    {% if report_data.definition.is_sensitive %}
+                                    <span class="badge bg-danger ms-1" style="font-size: 0.65rem;">RESTRICTED</span>
+                                    {% endif %}
+                                </h2>
+                                <p class="text-muted small mb-1">{{ report_data.definition.description }}</p>
+                                <div class="text-muted small">
+                                    {{ report_data.hospital.full_address }}
+                                    {% if report_data.hospital.phone %} · {{ report_data.hospital.phone }}{% endif %}
+                                    {% if report_data.hospital.email %} · {{ report_data.hospital.email }}{% endif %}
+                                </div>
+                            </div>
+                            <div class="text-md-end small bg-light rounded p-2 border">
+                                <div><strong>Generated On:</strong> {{ report_data.generated_at }}</div>
+                                <div><strong>Generated By:</strong> {{ report_data.generated_by }}</div>
+                                <div><strong>Page:</strong> {{ page }} of {{ total_pages }} ({{ total_rows }} record(s))</div>
+                            </div>
+                        </div>
+                        <div class="mt-2 small text-secondary">
+                            <strong>Filters:</strong> {{ report_data.filter_summary }}
+                        </div>
+                    </div>
+
+                    <!-- KPI Summary Bar -->
+                    {% if report_data.kpis %}
+                    <div class="row g-2 mb-3">
+                        {% for label, value, tone in report_data.kpis %}
+                        <div class="col">
+                            <div class="border rounded p-2 text-center bg-light">
+                                <div class="fw-bold fs-5 text-{{ tone }}">{{ value }}</div>
+                                <div class="text-muted" style="font-size: 0.78rem;">{{ label }}</div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <!-- Report Data Table -->
+                    {% if paged_rows %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered table-striped align-middle mb-0">
+                            <thead class="table-primary">
+                                <tr>
+                                    {% for col in report_data.columns %}
+                                    <th class="{% if col.align == 'right' %}text-end{% elif col.align == 'center' %}text-center{% endif %}">
+                                        {{ col.label }}
+                                    </th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in paged_rows %}
+                                <tr>
+                                    {% for col in report_data.columns %}
+                                    {% set cell_val = row.get(col.key, '-') %}
+                                    <td class="{% if col.align == 'right' %}text-end{% elif col.align == 'center' %}text-center{% endif %} small">
+                                        {% if col.is_currency and cell_val not in [None, '', '-'] %}${{ cell_val }}{% else %}{{ cell_val }}{% endif %}
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            {% if report_data.totals_row %}
+                            <tfoot class="table-secondary fw-bold">
+                                <tr>
+                                    {% for col in report_data.columns %}
+                                    {% set tot_val = report_data.totals_row.get(col.key, '') %}
+                                    <td class="{% if col.align == 'right' %}text-end{% elif col.align == 'center' %}text-center{% endif %} small">
+                                        {% if col.is_currency and tot_val not in [None, '', '-'] %}${{ tot_val }}{% else %}{{ tot_val }}{% endif %}
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                            </tfoot>
+                            {% endif %}
+                        </table>
+                    </div>
+
+                    <!-- Pagination Footer -->
+                    {% if total_pages > 1 %}
+                    <nav class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2 no-print" aria-label="Report pagination">
+                        <span class="small text-muted">Page {{ page }} of {{ total_pages }} ({{ total_rows }} total record(s))</span>
+                        <ul class="pagination pagination-sm mb-0">
+                            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                                <a class="page-link" href="{{ url_for('view_report', report_type=report_data.definition.slug, page=page-1, date_from=active_filters.raw_from, date_to=active_filters.raw_to, department=active_filters.department, category=active_filters.category, status=active_filters.status) }}">Previous</a>
+                            </li>
+                            {% for p in range(1, total_pages + 1) %}
+                            <li class="page-item {% if p == page %}active{% endif %}">
+                                <a class="page-link" href="{{ url_for('view_report', report_type=report_data.definition.slug, page=p, date_from=active_filters.raw_from, date_to=active_filters.raw_to, department=active_filters.department, category=active_filters.category, status=active_filters.status) }}">{{ p }}</a>
+                            </li>
+                            {% endfor %}
+                            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                                <a class="page-link" href="{{ url_for('view_report', report_type=report_data.definition.slug, page=page+1, date_from=active_filters.raw_from, date_to=active_filters.raw_to, department=active_filters.department, category=active_filters.category, status=active_filters.status) }}">Next</a>
+                            </li>
+                        </ul>
+                    </nav>
+                    {% endif %}
+                    {% else %}
+                    <div class="alert alert-info mb-0">No records matched the selected filters within your authorized scope.</div>
+                    {% endif %}
+                </div>
+                <div class="card-footer bg-white d-flex justify-content-between small text-muted">
+                    <span>{{ report_data.hospital.name }} · Smart Hospital Asset Tracking System</span>
+                    <span>Page {{ page }} of {{ total_pages }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,439 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Viewer Dashboard (Read-Only) | MedTrack{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div id="viewer-overview" class="py-2">
+    <!-- Hospital Header Banner -->
+    <div class="card shadow-sm border-0 mb-4 border-start border-4 border-primary">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                    <h1 class="h4 text-primary fw-bold mb-0">
+                        <i class="bi bi-hospital me-2"></i>{{ hospital.name }}
+                    </h1>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                        {{ current_role_name }}
+                    </span>
+                </div>
+                <p class="text-muted mb-0 small">
+                    Facility Code: <strong>{{ hospital.code }}</strong> · Signed in as <strong>{{ current_user.username }}</strong> · Read-Only Audit &amp; Monitoring Portal
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 no-print">
+                <a href="{{ url_for('reports_center') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-file-earmark-bar-graph me-1"></i>Reporting Center
+                </a>
+                <a href="{{ url_for('viewer_maintenance') }}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-wrench-adjustable me-1"></i>Full Maintenance Log
+                </a>
+                <button type="button" data-print-action="1" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-printer me-1"></i>Print View
+                </button>
+            </div>
+        </div>
+    </div>
+
+            <!-- 7 Equipment Status KPI Cards (Real DB) -->
+            <div class="row row-cols-2 row-cols-sm-4 row-cols-xl-7 g-3 mb-3">
+                <div class="col">
+                    <div class="card shadow-sm border-0 viewer-kpi-card text-center p-3 h-100">
+                        <div class="text-primary small mb-1"><i class="bi bi-collection"></i></div>
+                        <h2 class="h3 text-primary fw-bold mb-0">{{ summary.total_equipment }}</h2>
+                        <small class="fw-semibold text-muted">Total Equipment</small>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="card shadow-sm border-0 viewer-kpi-card text-center p-3 h-100">
+                        <div class="text-success small mb-1"><i class="bi bi-check-circle"></i></div>
+                        <h2 class="h3 text-success fw-bold mb-0">{{ summary.available_count }}</h2>
+                        <small class="fw-semibold text-muted">Available</small>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="card shadow-sm border-0 viewer-kpi-card text-center p-3 h-100">
+                        <div class="text-info small mb-1"><i class="bi bi-activity"></i></div>
+                        <h2 class="h3 text-info fw-bold mb-0">{{ summary.in_use_count|default(0) }}</h2>
+                        <small class="fw-semibold text-muted">In Use</small>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="card shadow-sm border-0 viewer-kpi-card text-center p-3 h-100">
+                        <div class="text-warning small mb-1"><i class="bi bi-tools"></i></div>
+                        <h2 class="h3 text-warning fw-bold mb-0">{{ summary.maintenance_count }}</h2>
+                        <small class="fw-semibold text-muted">Under Maint.</small>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="card shadow-sm border-0 viewer-kpi-card text-center p-3 h-100">
+                        <div class="text-secondary small mb-1"><i class="bi bi-slash-circle"></i></div>
+                        <h2 class="h3 text-secondary fw-bold mb-0">{{ summary.out_of_service_count|default(0) }}</h2>
+                        <small class="fw-semibold text-muted">Out of Service</small>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="card shadow-sm border-0 viewer-kpi-card text-center p-3 h-100">
+                        <div class="text-danger small mb-1"><i class="bi bi-exclamation-octagon"></i></div>
+                        <h2 class="h3 text-danger fw-bold mb-0">{{ summary.missing_count }}</h2>
+                        <small class="fw-semibold text-muted">Missing</small>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="card shadow-sm border-0 viewer-kpi-card text-center p-3 h-100">
+                        <div class="text-dark small mb-1"><i class="bi bi-archive"></i></div>
+                        <h2 class="h3 text-dark fw-bold mb-0">{{ summary.retired_count|default(0) }}</h2>
+                        <small class="fw-semibold text-muted">Retired</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4 Operational & Compliance Alert KPI Cards (Verified Backend Definitions) -->
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 viewer-kpi-card p-3 border-start border-4 border-danger h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold fs-4 text-danger">{{ summary.overdue_count }}</span>
+                            <i class="bi bi-clock-history text-danger fs-5"></i>
+                        </div>
+                        <small class="fw-semibold text-dark">Overdue Maintenance</small>
+                        <small class="text-muted" style="font-size: 0.72rem;">Past due schedule (excl. retired)</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 viewer-kpi-card p-3 border-start border-4 border-primary h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold fs-4 text-primary">{{ summary.upcoming_calibration_count|default(0) }}</span>
+                            <i class="bi bi-rulers text-primary fs-5"></i>
+                        </div>
+                        <small class="fw-semibold text-dark">Upcoming Calibration</small>
+                        <small class="text-muted" style="font-size: 0.72rem;">
+                            Due within 30 days
+                            {% if summary.overdue_calibration_count %}
+                            · <span class="text-danger fw-semibold">{{ summary.overdue_calibration_count }} overdue</span>
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 viewer-kpi-card p-3 border-start border-4 border-warning h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold fs-4 text-warning">{{ summary.expiring_warranty_count|default(0) }}</span>
+                            <i class="bi bi-shield-exclamation text-warning fs-5"></i>
+                        </div>
+                        <small class="fw-semibold text-dark">Expiring Warranties</small>
+                        <small class="text-muted" style="font-size: 0.72rem;">Expiring within next 30 days</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 viewer-kpi-card p-3 border-start border-4 border-info h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold fs-4 text-info">{{ summary.low_stock_count|default(0) }}</span>
+                            <i class="bi bi-box-seam text-info fs-5"></i>
+                        </div>
+                        <small class="fw-semibold text-dark">Low-Stock Inventory</small>
+                        <small class="text-muted" style="font-size: 0.72rem;">At or below reorder threshold</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Analytics Charts (Equal-height responsive chart boxes) -->
+            <script type="application/json" id="dashboardChartData">{{ charts_payload|tojson }}</script>
+            <div class="row g-4 mb-4">
+                <div class="col-md-6 col-xl-4">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-header bg-white border-bottom py-2">
+                            <h3 class="h6 fw-bold mb-0"><i class="bi bi-pie-chart me-1 text-primary"></i>Equipment by Status</h3>
+                        </div>
+                        <div class="card-body p-3">
+                            <div class="viewer-chart-box">
+                                <canvas id="equipmentChart"
+                                        data-viewer-chart="1"
+                                        data-available="{{ summary.available_count }}"
+                                        data-in-use="{{ summary.in_use_count|default(0) }}"
+                                        data-maintenance="{{ summary.maintenance_count }}"
+                                        data-out-of-service="{{ summary.out_of_service_count|default(0) }}"
+                                        data-missing="{{ summary.missing_count }}"
+                                        data-retired="{{ summary.retired_count|default(0) }}"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-header bg-white border-bottom py-2">
+                            <h3 class="h6 fw-bold mb-0"><i class="bi bi-diagram-3 me-1 text-success"></i>Equipment Category Distribution</h3>
+                        </div>
+                        <div class="card-body p-3">
+                            <div class="viewer-chart-box">
+                                <canvas id="categoryChart" data-viewer-chart="1"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-12 col-xl-4">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-header bg-white border-bottom py-2">
+                            <h3 class="h6 fw-bold mb-0"><i class="bi bi-bar-chart-line me-1 text-info"></i>Equipment by Department</h3>
+                        </div>
+                        <div class="card-body p-3">
+                            <div class="viewer-chart-box">
+                                <canvas id="departmentChart" data-viewer-chart="1"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Authorized Equipment Directory -->
+            <div class="card shadow-sm border-0 mb-4" id="viewer-equipment">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h2 class="h5 fw-bold mb-0">
+                                <i class="bi bi-hdd-stack me-2 text-primary"></i>Authorized Equipment Directory
+                            </h2>
+                            <small class="text-muted">
+                                Total matching records: <strong>{{ pagination.total }}</strong>
+                                {% if equipment_list %}
+                                · Showing {{ ((pagination.page - 1) * pagination.per_page) + 1 }}–{{ ((pagination.page - 1) * pagination.per_page) + equipment_list|length }}
+                                {% endif %}
+                            </small>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 no-print">
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle align-self-center">
+                                {{ pagination.total }} Matching Asset(s)
+                            </span>
+                            <a href="{{ url_for('export_equipment_csv_route', q=search_query|default(''), department=selected_department|default(''), category=selected_category|default(''), status=selected_status|default('')) }}"
+                               class="btn btn-outline-success btn-sm">
+                                <i class="bi bi-filetype-csv me-1"></i>Export CSV
+                            </a>
+                            <a href="{{ url_for('export_equipment_xlsx_route', q=search_query|default(''), department=selected_department|default(''), category=selected_category|default(''), status=selected_status|default('')) }}"
+                               class="btn btn-outline-primary btn-sm">
+                                <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                            </a>
+                        </div>
+                    </div>
+
+                    <form method="GET" action="{{ url_for('dashboard') }}" class="row g-2 align-items-end mb-3 no-print">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="searchInput">
+                                <i class="bi bi-search me-1"></i>Search
+                            </label>
+                            <input type="text" id="searchInput" name="q" value="{{ search_query|default('') }}"
+                                   class="form-control form-control-sm" placeholder="Asset ID, name, or serial #...">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="departmentFilter">Department</label>
+                            <select id="departmentFilter" name="department" class="form-select form-select-sm">
+                                <option value="">All Authorized Departments</option>
+                                {% for dept in filter_departments %}
+                                <option value="{{ dept }}" {% if selected_department == dept %}selected{% endif %}>{{ dept }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1" for="categoryFilter">Category</label>
+                            <select id="categoryFilter" name="category" class="form-select form-select-sm">
+                                <option value="">All Categories</option>
+                                {% for cat in categories %}
+                                <option value="{{ cat.id }}" {% if selected_category|string == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1" for="statusFilter">Status</label>
+                            <select id="statusFilter" name="status" class="form-select form-select-sm">
+                                <option value="">All Statuses</option>
+                                {% for st in STATUSES %}
+                                <option value="{{ st }}" {% if selected_status == st %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2 d-flex gap-1">
+                            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Apply</button>
+                            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-sm" title="Reset filters" aria-label="Reset filters">
+                                <i class="bi bi-arrow-counterclockwise"></i>
+                            </a>
+                        </div>
+                    </form>
+
+                    {% if equipment_list %}
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover align-middle mb-0">
+                            <thead class="table-primary">
+                                <tr>
+                                    <th class="text-nowrap">Asset ID</th>
+                                    <th>Equipment Name</th>
+                                    <th class="text-nowrap">Serial #</th>
+                                    <th>Category</th>
+                                    <th>Department</th>
+                                    <th>Location</th>
+                                    <th class="text-nowrap">Status</th>
+                                    <th class="text-nowrap">Next Maint.</th>
+                                    <th class="text-nowrap text-end no-print">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="equipmentTable">
+                                {% for eq in equipment_list %}
+                                <tr>
+                                    <td class="fw-semibold text-nowrap">{{ eq.equipment_code }}</td>
+                                    <td class="fw-semibold">{{ eq.name }}</td>
+                                    <td class="text-nowrap small text-muted">{{ eq.serial_number or "—" }}</td>
+                                    <td>{{ eq.category_name or "—" }}</td>
+                                    <td>{{ eq.department_name }}</td>
+                                    <td>{{ eq.location.name if eq.location else "—" }}</td>
+                                    <td class="text-nowrap">
+                                        {% if eq.status == "Available" %}
+                                            <span class="badge bg-success">Available</span>
+                                        {% elif eq.status == "In Use" %}
+                                            <span class="badge bg-primary">In Use</span>
+                                        {% elif eq.status in ["Under Maintenance", "Maintenance"] %}
+                                            <span class="badge bg-warning text-dark">{{ eq.status }}</span>
+                                        {% elif eq.status == "Out of Service" %}
+                                            <span class="badge bg-secondary">Out of Service</span>
+                                        {% elif eq.status == "Missing" %}
+                                            <span class="badge bg-danger">Missing</span>
+                                        {% elif eq.status == "Retired" %}
+                                            <span class="badge bg-dark">Retired</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-nowrap">{{ eq.maintenance_date_str or "—" }}</td>
+                                    <td class="text-nowrap text-end no-print">
+                                        <a href="{{ url_for('equipment_details', equipment_id=eq.equipment_code) }}"
+                                           class="btn btn-sm btn-outline-primary text-nowrap">
+                                            <i class="bi bi-eye me-1"></i>View Details
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {{ render_pagination(pagination, 'dashboard', 'page', {'q': search_query|default(''), 'department': selected_department|default(''), 'category': selected_category|default(''), 'status': selected_status|default(''), 'date_from': date_from|default(''), 'date_to': date_to|default('')}) }}
+                    {% else %}
+                    <div class="alert alert-info mb-0">
+                        <i class="bi bi-info-circle me-1"></i>No equipment records found matching your current filters or authorized scope.
+                        {% if search_query or selected_department or selected_category or selected_status %}
+                        <a href="{{ url_for('dashboard') }}" class="alert-link ms-1">Clear filters</a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Compact Recent Maintenance Preview + Report Shortcuts Row -->
+            <div class="row g-4">
+                <div class="col-xl-7" id="viewer-maintenance">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-body d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                                <div>
+                                    <h2 class="h5 fw-bold mb-0">
+                                        <i class="bi bi-wrench-adjustable me-2 text-primary"></i>Recent Maintenance Preview
+                                    </h2>
+                                    <small class="text-muted">Latest 5 events ({{ total_maintenance_count }} total in current scope)</small>
+                                </div>
+                                <a href="{{ url_for('viewer_maintenance', department=selected_department|default(''), category=selected_category|default('')) }}"
+                                   class="btn btn-outline-primary btn-sm no-print">
+                                    View All Maintenance History <i class="bi bi-arrow-right ms-1"></i>
+                                </a>
+                            </div>
+
+                            {% if recent_maintenance %}
+                            <div class="table-responsive flex-grow-1">
+                                <table class="table table-sm table-striped table-hover align-middle mb-0">
+                                    <thead class="table-primary">
+                                        <tr>
+                                            <th class="text-nowrap">Date</th>
+                                            <th class="text-nowrap">Asset ID</th>
+                                            <th>Equipment</th>
+                                            <th>Department</th>
+                                            <th class="text-nowrap">Type</th>
+                                            <th>Service Summary</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for rec in recent_maintenance %}
+                                        {% set svc_desc, svc_outcome = split_service_outcome(rec.maintenance_notes) %}
+                                        {% set mt = rec.maintenance_type or 'Preventive' %}
+                                        {% set mt_badge = 'bg-primary-subtle text-primary border border-primary-subtle' if mt == 'Preventive' else ('bg-warning text-dark' if mt == 'Corrective' else ('bg-info text-dark' if mt == 'Inspection' else 'bg-success-subtle text-success border border-success-subtle')) %}
+                                        <tr>
+                                            <td class="fw-semibold text-nowrap">{{ rec.maintenance_date_str }}</td>
+                                            <td class="text-nowrap">
+                                                {% if rec.equipment %}
+                                                <a href="{{ url_for('equipment_details', equipment_id=rec.equipment.equipment_code) }}"
+                                                   class="text-decoration-none fw-semibold">
+                                                    {{ rec.equipment.equipment_code }}
+                                                </a>
+                                                {% else %}—{% endif %}
+                                            </td>
+                                            <td>{{ rec.equipment.name if rec.equipment else "—" }}</td>
+                                            <td>{{ rec.equipment.department_name if rec.equipment else "—" }}</td>
+                                            <td class="text-nowrap"><span class="badge {{ mt_badge }}">{{ mt }}</span></td>
+                                            <td class="small">
+                                                {{ svc_desc }}
+                                                {% if svc_outcome %}
+                                                <span class="badge bg-{{ 'success' if 'Pass' in svc_outcome or 'Oper' in svc_outcome else 'secondary' }} ms-1">{{ svc_outcome }}</span>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="alert alert-info mb-0">
+                                <i class="bi bi-info-circle me-1"></i>No recent maintenance records found in current scope.
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Report Shortcuts (Full catalog lives in Reporting Center) -->
+                <div class="col-xl-5" id="viewer-reports">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-body d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                                <div>
+                                    <h2 class="h5 fw-bold mb-0">
+                                        <i class="bi bi-file-earmark-bar-graph me-2 text-primary"></i>Quick Report Shortcuts
+                                    </h2>
+                                    <small class="text-muted">{{ authorized_reports|length }} authorized reports available</small>
+                                </div>
+                                <a href="{{ url_for('reports_center') }}" class="btn btn-primary btn-sm no-print">
+                                    Full Report Center <i class="bi bi-arrow-right ms-1"></i>
+                                </a>
+                            </div>
+
+                            {% if report_shortcuts %}
+                            <div class="list-group list-group-flush flex-grow-1">
+                                {% for rep in report_shortcuts %}
+                                <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <div>
+                                        <div class="fw-semibold small text-dark">{{ rep.short_title }}</div>
+                                        <small class="text-muted">{{ rep.group }}</small>
+                                    </div>
+                                    <div class="btn-group btn-group-sm no-print" role="group" aria-label="Export {{ rep.short_title }}">
+                                        <a href="{{ url_for('view_report', report_type=rep.slug) }}" class="btn btn-outline-primary">View</a>
+                                        <a href="{{ url_for('export_report', report_type=rep.slug, fmt='pdf') }}" class="btn btn-outline-danger">PDF</a>
+                                        <a href="{{ url_for('export_report', report_type=rep.slug, fmt='xlsx') }}" class="btn btn-outline-success">Excel</a>
+                                        <a href="{{ url_for('export_report', report_type=rep.slug, fmt='csv') }}" class="btn btn-outline-secondary">CSV</a>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <div class="alert alert-warning mb-0">No reports are enabled for your account.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+</div>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}{{ doctor.full_name }} | MedTrack Specialist Profile{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="mb-3">
+        <a href="{{ url_for('patient.find_doctors') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to Doctor Directory
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4 p-md-5">
+            <div class="row g-4 align-items-start">
+                <div class="col-md-3 text-center">
+                    {% if doctor.photo_path %}
+                    <img src="{{ url_for('static', filename=doctor.photo_path) }}" alt="{{ doctor.full_name }}"
+                         class="img-fluid rounded-4 shadow-sm" style="max-height: 220px; object-fit: cover;">
+                    {% else %}
+                    <div class="p-3 bg-light rounded-4 border text-primary">
+                        <img src="{{ url_for('static', filename='images/doctor-placeholder.svg') }}" alt="Representative specialist illustration"
+                             class="img-fluid rounded mb-2" style="max-height: 160px;">
+                        <span class="badge bg-light text-dark border">Representative Illustration</span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-9">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                        <div>
+                            <h1 class="h2 fw-bold text-primary mb-1">{{ doctor.full_name }}</h1>
+                            <div class="fw-semibold text-dark">{{ doctor.specialization }} · {{ doctor.department.name }}</div>
+                        </div>
+                        <span class="badge bg-{{ 'success' if doctor.availability_status == 'Available' else ('info text-dark' if doctor.availability_status == 'Schedule Only' else 'secondary') }} fs-6">
+                            {{ doctor.availability_status }}
+                        </span>
+                    </div>
+
+                    <div class="row g-3 my-3 small">
+                        <div class="col-sm-4">
+                            <div class="p-2 bg-light rounded border h-100">
+                                <div class="text-muted">Verified Qualifications</div>
+                                <div class="fw-semibold">{{ doctor.qualifications or "Not specified" }}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-4">
+                            <div class="p-2 bg-light rounded border h-100">
+                                <div class="text-muted">Verified Experience</div>
+                                <div class="fw-semibold">{{ (doctor.experience_years ~ " years") if doctor.experience_years is not none else "Not specified" }}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-4">
+                            <div class="p-2 bg-light rounded border h-100">
+                                <div class="text-muted">Hospital</div>
+                                <div class="fw-semibold">{{ doctor.hospital.public_profile.public_name if (doctor.hospital and doctor.hospital.public_profile and doctor.hospital.public_profile.public_name) else doctor.hospital.name }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="text-muted mb-3">{{ doctor.consultation_summary or "Public consultation schedule subject to hospital confirmation." }}</p>
+
+                    {% if next_slot %}
+                    <div class="alert alert-light border-start border-4 border-primary py-2 small">
+                        <strong>Next Scheduled Consultation Hours:</strong> {{ next_slot }}
+                    </div>
+                    {% endif %}
+
+                    <h2 class="h5 fw-bold mt-4 mb-2">Weekly Consultation Schedule</h2>
+                    {% set active_scheds = doctor.schedules|selectattr('is_active')|list %}
+                    {% if active_scheds %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-3">
+                            <thead class="table-light"><tr><th>Day</th><th>Consultation Hours</th><th>Type</th></tr></thead>
+                            <tbody>
+                                {% for sc in active_scheds %}
+                                <tr>
+                                    <td class="fw-semibold">{{ weekday_names[sc.day_of_week] }}</td>
+                                    <td>{{ sc.start_time.strftime('%H:%M') }} – {{ sc.end_time.strftime('%H:%M') }}</td>
+                                    <td>{{ sc.slot_type }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="small text-muted">No weekly consultation hours listed. Contact the hospital desk directly for appointment scheduling.</p>
+                    {% endif %}
+
+                    <div class="alert alert-warning small mb-0">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        <strong>Schedule Notice:</strong> Listed hours indicate published scheduled OPD/consultation rosters and do not guarantee immediate confirmed appointment slots. Contact the hospital to confirm booking.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

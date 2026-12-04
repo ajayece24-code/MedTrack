@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+
+{% block title %}{{ pkg.display_name }} | Hospital Profile &amp; Trust Center{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-lg-5">
+    <!-- Top Breadcrumb & Quick Actions -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <a href="{{ url_for('home') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to Portal Home
+        </a>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('patient.live_queue', hospital_id=pkg.hospital.id) }}" class="btn btn-outline-primary btn-sm fw-semibold">
+                <i class="bi bi-people-fill me-1"></i>Live Queues
+            </a>
+            <a href="{{ url_for('patient.compare_hospitals', hospital_id=pkg.hospital.id) }}" class="btn btn-outline-primary btn-sm fw-semibold">
+                <i class="bi bi-layout-split me-1"></i>Compare Hospital
+            </a>
+            {% if pkg.profile.show_feedback_section %}
+            <a href="{{ url_for('patient.patient_feedback', hospital_id=pkg.hospital.id) }}#submit-feedback" class="btn btn-primary btn-sm fw-semibold">
+                <i class="bi bi-pencil-square me-1"></i>Write Feedback
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Hospital Header & Verified Trust Overview -->
+    <div class="card shadow-sm border-0 mb-4 overflow-hidden">
+        <div class="row g-0">
+            <div class="col-lg-4 bg-light border-end d-flex flex-column justify-content-between">
+                <img src="{{ url_for('static', filename=pkg.hero_image_path) }}" alt="{{ pkg.display_name }}"
+                     class="w-100 flex-grow-1" style="min-height: 240px; object-fit: cover;">
+                {% if pkg.is_representative_hero %}
+                <div class="p-2 bg-white border-top small text-muted text-center">Representative Facility Visual</div>
+                {% endif %}
+            </div>
+            <div class="col-lg-8">
+                <div class="card-body p-4 p-lg-5">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        {% if pkg.is_demo %}
+                        <span class="badge bg-warning text-dark">DEMO HOSPITAL DATA</span>
+                        {% endif %}
+                        {% if pkg.profile.accreditations_text %}
+                            {% if pkg.profile.accreditation_verified %}
+                            <span class="badge bg-success text-wrap text-start lh-sm"><i class="bi bi-patch-check-fill me-1"></i>Verified Accreditation: {{ pkg.profile.accreditations_text }}</span>
+                            {% else %}
+                            <span class="badge bg-secondary-subtle text-dark border text-wrap text-start lh-sm">Listed Accreditation (Unverified): {{ pkg.profile.accreditations_text }}</span>
+                            {% endif %}
+                        {% else %}
+                        <span class="badge bg-light text-muted border">Accreditation Not Published</span>
+                        {% endif %}
+                    </div>
+
+                    <h1 class="h2 fw-bold text-primary mb-1">{{ pkg.display_name }}</h1>
+                    <p class="small text-muted mb-2">{{ pkg.profile.tagline or "Verified Hospital Profile & Transparency Center" }}</p>
+                    <p class="text-dark mb-3">{{ pkg.profile.public_summary or "Published clinical directory, equipment governance indicators, and operational hours." }}</p>
+
+                    <div class="row g-2 small mb-3">
+                        <div class="col-sm-6 col-xl-4"><strong>Phone:</strong> {{ pkg.profile.public_phone or pkg.hospital.phone or "Not Published" }}</div>
+                        <div class="col-sm-6 col-xl-4 text-break"><strong>Email:</strong> {{ pkg.profile.public_email or pkg.hospital.email or "Not Published" }}</div>
+                        <div class="col-sm-6 col-xl-4"><strong>Timezone:</strong> {{ pkg.timings.timezone }} ({{ pkg.timings.local_time_str }})</div>
+                        <div class="col-12"><strong>Address:</strong> {{ pkg.profile.public_address or pkg.hospital.address or "Not Published" }}</div>
+                    </div>
+
+                    <div class="alert alert-danger py-2 px-3 small mb-2">
+                        <strong><i class="bi bi-exclamation-triangle-fill me-1"></i>Emergency Notice:</strong>
+                        {{ pkg.profile.emergency_guidance or "For urgent or life-threatening symptoms, go immediately to the nearest Emergency Department." }}
+                    </div>
+                    <div class="small text-muted">Profile Last Verified: <strong>{{ pkg.last_verified_at }}</strong></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Why Consider This Hospital (Strictly Factual Capabilities) -->
+    {% if pkg.why_consider %}
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body p-4">
+            <h2 class="h5 fw-bold text-primary mb-2"><i class="bi bi-check2-circle me-2"></i>Why Consider This Hospital (Documented Capabilities)</h2>
+            <p class="small text-muted mb-2">Points below summarize verified database records only and do not guarantee treatment outcomes.</p>
+            <ul class="mb-0 small ps-3">
+                {% for pt in pkg.why_consider %}
+                <li class="mb-1">{{ pt }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Equipment Maintenance & Calibration Transparency Indicators -->
+    {% if pkg.profile.show_transparency_metrics %}
+    {% set tr = pkg.transparency %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white border-0 pt-4 pb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h2 class="h4 fw-bold text-primary mb-0"><i class="bi bi-shield-check me-2"></i>Equipment Maintenance &amp; Calibration Transparency</h2>
+                <small class="text-muted">Period: {{ tr.reporting_period }} · Updated: {{ tr.last_updated_utc }} · Active Non-Retired Fleet: <strong>{{ tr.active_asset_count }}</strong> (Excluded Retired: {{ tr.retired_excluded_count }})</small>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-md-3">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="small text-muted">Maintenance Schedule Coverage</div>
+                        <div class="h4 fw-bold text-primary mb-0">
+                            {{ (tr.maintenance_schedule_coverage_pct ~ "%") if tr.maintenance_schedule_coverage_pct is not none else "Not Available" }}
+                        </div>
+                        <div class="small text-muted">{{ tr.schedule_tracked_count }}/{{ tr.active_asset_count }} active assets tracked ({{ tr.schedule_unknown_count }} untracked)</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="small text-muted">Maintenance Compliance</div>
+                        <div class="h4 fw-bold text-success mb-0">
+                            {{ (tr.maintenance_compliance_pct ~ "%") if tr.maintenance_compliance_pct is not none else "Insufficient Data" }}
+                        </div>
+                        <div class="small text-muted">{{ tr.maintenance_compliant_count }}/{{ tr.maintenance_known_due_count }} scheduled due compliant · {{ tr.maintenance_unknown_count }} unknown</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="small text-muted">Calibration Compliance</div>
+                        <div class="h4 fw-bold text-info mb-0">
+                            {{ (tr.calibration_compliance_pct ~ "%") if tr.calibration_compliance_pct is not none else "Insufficient Data" }}
+                        </div>
+                        <div class="small text-muted">{{ tr.calibration_compliant_count }}/{{ tr.calibration_tracked_count }} calibration-tracked · {{ tr.calibration_unknown_count }} unknown</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 bg-light rounded border h-100">
+                        <div class="small text-muted">Active Service Interruptions</div>
+                        <div class="h4 fw-bold text-warning mb-0">{{ tr.service_interruptions.current_assets_interrupted }}</div>
+                        <div class="small text-muted">{{ tr.condition_summary.operational }} operational · {{ tr.service_interruptions.corrective_work_orders_30d }} corrective WOs (30d)</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="small text-muted mb-2">
+                <strong>Published Technology Categories ({{ tr.published_category_count }}):</strong>
+                {{ tr.published_categories|join(', ') if tr.published_categories else 'None Published' }} ·
+                <strong>Public Equipment Count:</strong> {{ tr.published_equipment_count }}
+            </div>
+
+            <details class="small text-muted mb-3">
+                <summary class="fw-semibold text-primary" style="cursor: pointer;">View Transparency Indicator Definitions &amp; Population Rules</summary>
+                <ul class="mt-2 mb-0 ps-3">
+                    {% for dfn in tr.definitions %}
+                    <li>{{ dfn }}</li>
+                    {% endfor %}
+                </ul>
+            </details>
+
+            <div class="alert alert-light border small mb-0">
+                <i class="bi bi-info-circle text-primary me-1"></i>{{ tr.clinical_safety_disclaimer }}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Timings, Queues & Historical Visiting Patterns -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white border-0 pt-4 pb-2 d-flex justify-content-between align-items-center">
+                    <h2 class="h5 fw-bold text-primary mb-0">Today's Operating Hours ({{ pkg.timings.weekday }})</h2>
+                    <a href="{{ url_for('patient.hospital_timings') }}" class="small text-decoration-none fw-semibold">Full Schedule →</a>
+                </div>
+                <div class="card-body">
+                    {% for u in pkg.timings.units %}
+                    <div class="p-2 bg-light rounded border mb-2 small d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold">{{ u.unit_name }}</div>
+                            <span class="text-muted">{{ u.opens_at }}–{{ u.closes_at }} · Next: {{ u.next_period }}</span>
+                        </div>
+                        <span class="badge bg-{{ u.status_tone }}">{{ u.status_label }}</span>
+                    </div>
+                    {% else %}
+                    <p class="small text-muted mb-0">No published unit timings configured yet.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white border-0 pt-4 pb-2 d-flex justify-content-between align-items-center">
+                    <h2 class="h5 fw-bold text-primary mb-0">Live Queues &amp; Visiting Patterns</h2>
+                    <a href="{{ url_for('patient.live_queue', hospital_id=pkg.hospital.id) }}" class="small text-decoration-none fw-semibold">Queue Analytics →</a>
+                </div>
+                <div class="card-body">
+                    {% for q in pkg.queues_payload.queues[:4] %}
+                    <div class="p-2 bg-light rounded border mb-2 small d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold">{{ q.short_title }}</div>
+                            <span class="text-muted">Est. Wait: <strong class="text-primary">{{ q.estimated_wait_label }}</strong> · {{ q.waiting_count }} waiting</span>
+                        </div>
+                        <span class="badge bg-{{ q.crowd_tone }}">{{ q.crowd_level }}</span>
+                    </div>
+                    {% else %}
+                    <p class="small text-muted">No active published queues right now.</p>
+                    {% endfor %}
+
+                    {% if pkg.rush_overview and not pkg.rush_overview.insufficient_data %}
+                    <div class="mt-3 p-2 bg-success-subtle rounded border small">
+                        <strong>Historically Less Crowded Open Hours:</strong>
+                        {{ pkg.rush_overview.less_crowded_windows|join(', ') if pkg.rush_overview.less_crowded_windows else 'Insufficient Data' }}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Departments, Specialists, Tests & Public Equipment -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body p-4">
+                    <h2 class="h5 fw-bold text-primary mb-3">Specialists ({{ pkg.doctors|length }})</h2>
+                    {% for item in pkg.doctors[:6] %}
+                    {% set d = item.doctor %}
+                    <div class="mb-2 pb-2 border-bottom small">
+                        <a href="{{ url_for('patient.doctor_profile', doctor_id=d.id) }}" class="fw-bold text-decoration-none">{{ d.full_name }}</a>
+                        <div class="text-muted">{{ d.specialization }} · {{ d.department.name }}</div>
+                    </div>
+                    {% else %}
+                    <p class="small text-muted mb-0">No published specialist profiles.</p>
+                    {% endfor %}
+                    <a href="{{ url_for('patient.find_doctors', hospital_id=pkg.hospital.id) }}" class="btn btn-outline-primary btn-sm w-100 mt-2">View All Doctors</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body p-4">
+                    <h2 class="h5 fw-bold text-primary mb-3">Medical Tests ({{ pkg.services|length }})</h2>
+                    {% for item in pkg.services[:6] %}
+                    {% set s = item.service %}
+                    {% set av = item.availability %}
+                    <div class="mb-2 pb-2 border-bottom small d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <a href="{{ url_for('patient.service_detail', service_id=s.id) }}" class="fw-bold text-decoration-none">{{ s.name }}</a>
+                            <div class="text-muted">{% if s.price_published and s.published_price is not none %}{{ item.currency_symbol }}{{ "%.2f"|format(s.published_price) }} ({{ item.currency_code }}){% else %}Price Contact Desk{% endif %}</div>
+                        </div>
+                        <span class="badge bg-{{ av[2] }}">{{ av[1] }}</span>
+                    </div>
+                    {% else %}
+                    <p class="small text-muted mb-0">No published medical tests.</p>
+                    {% endfor %}
+                    <a href="{{ url_for('patient.medical_tests', hospital_id=pkg.hospital.id) }}" class="btn btn-outline-primary btn-sm w-100 mt-2">View All Services</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body p-4">
+                    <h2 class="h5 fw-bold text-primary mb-3">Public Equipment ({{ pkg.equipment_items|length }})</h2>
+                    {% for eq in pkg.equipment_items[:6] %}
+                    <div class="mb-2 pb-2 border-bottom small d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <div class="fw-bold">{{ eq.equipment_name }}</div>
+                            <div class="text-muted">{{ eq.manufacturer }} · {{ eq.department_name }}</div>
+                        </div>
+                        <span class="badge bg-{{ eq.status_tone }}">{{ eq.status_label }}</span>
+                    </div>
+                    {% else %}
+                    <p class="small text-muted mb-0">No published medical equipment listed.</p>
+                    {% endfor %}
+                    <a href="{{ url_for('patient.public_equipment', hospital_id=pkg.hospital.id) }}" class="btn btn-outline-primary btn-sm w-100 mt-2">Explore Equipment Catalogue</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Patient Feedback Section -->
+    {% if pkg.profile.show_feedback_section %}
+    {% set fb = pkg.feedback %}
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white border-0 pt-4 pb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h2 class="h5 fw-bold text-primary mb-0">Patient Experience &amp; Reviews</h2>
+                <small class="text-muted">{{ fb.status_label }}{% if fb.is_demo_ratings %} · <span class="badge bg-warning text-dark">DEMO</span>{% endif %}</small>
+            </div>
+            <a href="{{ url_for('patient.patient_feedback', hospital_id=pkg.hospital.id) }}" class="btn btn-outline-primary btn-sm fw-semibold">View All &amp; Write Feedback</a>
+        </div>
+        <div class="card-body">
+            {% if fb.has_reviews %}
+            <div class="row g-3">
+                {% for rev in fb.reviews[:4] %}
+                <div class="col-md-6">
+                    <div class="p-3 bg-light rounded border h-100 small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <strong>Anonymous Patient · {{ rev.overall_rating }}/5 ★</strong>
+                            <span class="badge bg-{{ 'success' if rev.is_verified_visit else 'secondary' }}">{{ 'Verified Visit' if rev.is_verified_visit else 'Unverified' }}</span>
+                        </div>
+                        <p class="mb-1 text-dark">{{ rev.comment or "Structured rating submitted without written comment." }}</p>
+                        {% if rev.admin_response %}
+                        <div class="text-primary mt-2"><strong>Hospital Response:</strong> {{ rev.admin_response }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="alert alert-light border mb-0 small">No Reviews Yet for this hospital.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

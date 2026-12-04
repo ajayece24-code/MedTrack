@@ -1,0 +1,61 @@
+<footer class="site-footer py-5 mt-5 no-print">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <a href="{{ url_for('home') }}" class="d-inline-flex align-items-center gap-2 text-white text-decoration-none fw-bold fs-5 mb-2">
+                    <img src="{{ url_for('static', filename='images/medtrack-logo.svg') }}"
+                         width="28" height="28" alt="MedTrack logo" class="rounded-2">
+                    <span>MedTrack Patient Portal</span>
+                </a>
+                <p class="small text-white-50 mb-3">
+                    Find verified doctors, diagnostic tests, approved medical equipment availability, hospital timings,
+                    and privacy-preserving live waiting queues before your visit.
+                </p>
+                <div class="p-2 rounded border border-warning border-opacity-50 bg-dark bg-opacity-25 small text-warning">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                    <strong>Emergency:</strong> Never delay emergency care for online queue estimates; visit the nearest Emergency Department immediately.
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-lg-3">
+                <h6 class="text-white fw-bold small text-uppercase mb-3">Patient Discovery</h6>
+                <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
+                    <li><a href="{{ url_for('patient.find_doctors') }}" class="text-white-50 text-decoration-none">Find Doctors</a></li>
+                    <li><a href="{{ url_for('patient.medical_tests') }}" class="text-white-50 text-decoration-none">Medical Tests &amp; Services</a></li>
+                    <li><a href="{{ url_for('patient.public_equipment') }}" class="text-white-50 text-decoration-none">Medical Equipment Catalogue</a></li>
+                    <li><a href="{{ url_for('patient.departments_directory') }}" class="text-white-50 text-decoration-none">Hospital Departments</a></li>
+                    <li><a href="{{ url_for('patient.hospital_timings') }}" class="text-white-50 text-decoration-none">Today's Operating Hours</a></li>
+                </ul>
+            </div>
+            <div class="col-6 col-md-4 col-lg-3">
+                <h6 class="text-white fw-bold small text-uppercase mb-3">Live Queues &amp; Transparency</h6>
+                <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
+                    <li><a href="{{ url_for('patient.live_queue') }}" class="text-white-50 text-decoration-none">Live Queue Status &amp; Rush Hours</a></li>
+                    <li><a href="{{ url_for('patient.track_token') }}" class="text-white-50 text-decoration-none">Track My Private Token</a></li>
+                    <li><a href="{{ url_for('patient.compare_hospitals') }}" class="text-white-50 text-decoration-none">Hospital Comparison</a></li>
+                    <li><a href="{{ url_for('patient.patient_feedback') }}" class="text-white-50 text-decoration-none">Patient Feedback</a></li>
+                    <li><a href="{{ url_for('contact') }}" class="text-white-50 text-decoration-none">Contact Hospital</a></li>
+                </ul>
+            </div>
+            <div class="col-md-4 col-lg-2">
+                <h6 class="text-white fw-bold small text-uppercase mb-3">Governance &amp; Legal</h6>
+                <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
+                    <li><a href="{{ url_for('privacy') }}" class="text-white-50 text-decoration-none">Privacy Information</a></li>
+                    <li><a href="{{ url_for('terms') }}" class="text-white-50 text-decoration-none">Terms of Use</a></li>
+                    <li><a href="{{ url_for('home') }}#features" class="text-white-50 text-decoration-none">Hospital Platform</a></li>
+                    <li>
+                        {% if current_user.is_authenticated %}
+                        <a href="{{ url_for('dashboard') }}" class="text-white-50 text-decoration-none">Staff Dashboard</a>
+                        {% else %}
+                        <a href="{{ url_for('login') }}" class="text-white-50 text-decoration-none">Staff Login</a>
+                        {% endif %}
+                    </li>
+                </ul>
+            </div>
+        </div>
+        <hr class="border-secondary opacity-25 my-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small text-white-50">
+            <span>© 2026 MedTrack · Patient Discovery &amp; Hospital Transparency Portal.</span>
+            <span>Public directory excludes EHR/EMR records, serials, and confidential patient identities.</span>
+        </div>
+    </div>
+</footer>

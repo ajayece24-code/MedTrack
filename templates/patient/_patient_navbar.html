@@ -1,0 +1,41 @@
+<nav class="navbar navbar-expand-xl navbar-dark mt-public-navbar shadow-sm navbar-sticky no-print" aria-label="Patient Portal Navigation">
+    <div class="container-fluid px-3 px-xl-4">
+        <a class="navbar-brand fw-bold fs-5 d-inline-flex align-items-center gap-2 me-2" href="{{ url_for('home') }}">
+            <img src="{{ url_for('static', filename='images/medtrack-logo.svg') }}"
+                 width="28" height="28" alt="MedTrack logo" class="rounded-2">
+            <span>MedTrack</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#patientPortalNav"
+                aria-controls="patientPortalNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="patientPortalNav">
+            <ul class="navbar-nav me-auto mb-2 mb-xl-0 align-items-xl-center">
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('home') }}">Home</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.find_doctors') }}">Find Doctors</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.medical_tests') }}">Medical Tests</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.public_equipment') }}">Medical Equipment</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.departments_directory') }}">Departments</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.hospital_timings') }}">Hospital Timings</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.live_queue') }}">Live Queue</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.compare_hospitals') }}">Hospital Comparison</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('patient.patient_feedback') }}">Patient Feedback</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('contact') }}">Contact Hospital</a></li>
+            </ul>
+            <div class="d-flex align-items-center gap-2 mt-2 mt-xl-0 flex-wrap flex-xl-nowrap">
+                <a class="btn btn-outline-light btn-sm fw-semibold px-2 text-nowrap" href="{{ url_for('patient.track_token') }}">
+                    <i class="bi bi-ticket-perforated me-1"></i>Track Token
+                </a>
+                {% if current_user.is_authenticated %}
+                <a class="btn btn-light btn-sm fw-semibold text-primary px-2 text-nowrap" href="{{ url_for('dashboard') }}">
+                    <i class="bi bi-speedometer2 me-1"></i>Staff Portal
+                </a>
+                {% else %}
+                <a class="btn btn-light btn-sm fw-semibold text-primary px-2 text-nowrap" href="{{ url_for('login') }}">
+                    <i class="bi bi-shield-lock me-1"></i>Staff Login
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</nav>

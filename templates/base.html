@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}MedTrack | Hospital Asset Tracking System{% endblock %}</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    {% block head_extra %}{% endblock %}
+</head>
+
+<body>
+{% block navbar %}
+<nav class="navbar navbar-expand-lg navbar-dark {{ 'bg-primary shadow no-print' if current_user.is_authenticated else 'mt-public-navbar shadow-sm navbar-sticky no-print' }}">
+    <div class="container">
+        <a class="navbar-brand fw-bold fs-4 d-inline-flex align-items-center gap-2"
+           href="{{ url_for('dashboard') if current_user.is_authenticated else url_for('home') }}">
+            <img src="{{ url_for('static', filename='images/medtrack-logo.svg') }}"
+                 width="30" height="30" alt="MedTrack logo" class="rounded-2">
+            <span>MedTrack</span>
+        </a>
+        {% if current_user.is_authenticated and current_role_name == 'Viewer' %}
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            {% if viewer_hospital_info is defined %}
+            <span class="text-white-50 small d-none d-md-inline">
+                <i class="bi bi-hospital me-1"></i>{{ viewer_hospital_info.name }}
+            </span>
+            {% endif %}
+            <span class="badge bg-light text-primary border fw-semibold d-inline-flex align-items-center gap-1">
+                <i class="bi bi-shield-lock-fill"></i> Read-Only Portal
+            </span>
+            <button class="btn btn-outline-light btn-sm d-lg-none" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#viewerSidebarMenu"
+                    aria-expanded="false" aria-controls="viewerSidebarMenu" aria-label="Toggle Viewer Navigation">
+                <i class="bi bi-list"></i>
+            </button>
+            <form method="POST" action="{{ url_for('logout') }}" class="d-none d-lg-inline m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-light btn-sm">
+                    <i class="bi bi-box-arrow-right me-1"></i>Logout
+                </button>
+            </form>
+        </div>
+        {% else %}
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNavbar">
+            <div class="ms-auto d-flex flex-wrap align-items-center gap-2 mt-2 mt-lg-0">
+                {% block nav_actions %}
+                    {% if current_user.is_authenticated %}
+                        {% if has_permission(PERM_EQUIPMENT_READ) %}
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-light">📊 Dashboard</a>
+                        <a href="{{ url_for('maintenance.calibrations') }}" class="btn btn-outline-light">📏 Calibrations</a>
+                        <a href="{{ url_for('scan_qr') }}" class="btn btn-outline-light">📷 Scan QR</a>
+                        {% endif %}
+                        {% if has_permission(PERM_EQUIPMENT_WRITE) %}
+                        <a href="{{ url_for('import_equipment') }}" class="btn btn-outline-light">📥 Import</a>
+                        {% endif %}
+                        {% if has_permission(PERM_WORKORDERS_READ) %}
+                        <a href="{{ url_for('work_orders') }}" class="btn btn-outline-light">🛠️ Work Orders</a>
+                        {% endif %}
+                        {% if has_permission(PERM_INVENTORY_READ) %}
+                        <a href="{{ url_for('inventory.inventory_list') }}" class="btn btn-outline-light">📦 Inventory</a>
+                        {% endif %}
+                        {% if has_permission(PERM_VENDORS_READ) %}
+                        <a href="{{ url_for('inventory.vendors') }}" class="btn btn-outline-light">🏢 Vendors</a>
+                        {% endif %}
+                        {% if has_permission(PERM_REPORTS_READ) %}
+                        <a href="{{ url_for('reports_center') }}" class="btn btn-warning fw-semibold">📄 Reports</a>
+                        {% endif %}
+                        {% if has_permission(PERM_MESSAGES_READ) %}
+                        <a href="{{ url_for('messages') }}" class="btn btn-outline-light">💬 Messages</a>
+                        {% endif %}
+                        {% if has_permission(PERM_HOSPITAL_MANAGE) %}
+                        <a href="{{ url_for('hospital_admin.overview') }}" class="btn btn-outline-light">🏥 Hospital</a>
+                        {% endif %}
+                        {% if has_permission(PERM_EQUIPMENT_ASSIGN) %}
+                        <a href="{{ url_for('hospital_admin.assignments') }}" class="btn btn-outline-light">📍 Assign</a>
+                        {% endif %}
+                        {% if has_permission(PERM_USERS_MANAGE) %}
+                        <a href="{{ url_for('admin_users') }}" class="btn btn-outline-light">👥 Users</a>
+                        {% endif %}
+                        {% if has_permission(PERM_AUDIT_READ) %}
+                        <a href="{{ url_for('audit_logs') }}" class="btn btn-outline-light">🛡️ Audit</a>
+                        {% endif %}
+                        <a href="{{ url_for('change_password') }}" class="btn btn-outline-light">🔑 Password</a>
+                        <form method="POST" action="{{ url_for('logout') }}" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline-light">Logout</button>
+                        </form>
+                    {% else %}
+                        <a href="{{ url_for('home') }}" class="nav-link">Home</a>
+                        <a href="{{ url_for('home') }}#features" class="nav-link">Features</a>
+                        <a href="{{ url_for('home') }}#how-it-works" class="nav-link">How It Works</a>
+                        <a href="{{ url_for('home') }}#about" class="nav-link">About Us</a>
+                        <a href="{{ url_for('contact') }}" class="nav-link">Contact and Support</a>
+                        <a href="{{ url_for('login') }}" class="btn btn-light btn-sm fw-semibold px-3 ms-lg-2">
+                            <i class="bi bi-box-arrow-in-right me-1"></i>Login
+                        </a>
+                    {% endif %}
+                {% endblock %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</nav>
+{% endblock %}
+
+<main>
+    {% if current_user.is_authenticated and current_role_name == 'Viewer' %}
+    <div class="container-fluid px-3 px-lg-4 py-4">
+        <div class="viewer-shell-row">
+            {% include "_viewer_sidebar.html" %}
+            <div class="viewer-main-col">
+                {% if viewer_breadcrumbs is defined and viewer_breadcrumbs %}
+                <nav aria-label="breadcrumb" class="viewer-breadcrumb-bar mb-3 no-print">
+                    <ol class="breadcrumb mb-0 small">
+                        {% for crumb in viewer_breadcrumbs %}
+                            {% if crumb.url and not loop.last %}
+                            <li class="breadcrumb-item"><a href="{{ crumb.url }}" class="text-decoration-none">{{ crumb.label }}</a></li>
+                            {% else %}
+                            <li class="breadcrumb-item active fw-semibold" aria-current="page">{{ crumb.label }}</li>
+                            {% endif %}
+                        {% endfor %}
+                    </ol>
+                </nav>
+                {% endif %}
+                {% block flash_messages_viewer %}
+                {% with flashed = get_flashed_messages(with_categories=true) %}
+                    {% if flashed %}
+                    <div class="mb-3 no-print">
+                        {% for category, message in flashed %}
+                        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                {% endwith %}
+                {% endblock %}
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+    </div>
+    {% else %}
+    {% block flash_messages %}
+    {% with flashed = get_flashed_messages(with_categories=true) %}
+        {% if flashed %}
+        <div class="container mt-3 no-print">
+            {% for category, message in flashed %}
+            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+    {% endblock %}
+
+    {{ self.content() }}
+    {% endif %}
+</main>
+
+{% block footer %}
+<footer class="site-footer py-5 mt-5 no-print">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <a href="{{ url_for('home') }}" class="d-inline-flex align-items-center gap-2 text-white text-decoration-none fw-bold fs-5 mb-2">
+                    <img src="{{ url_for('static', filename='images/medtrack-logo.svg') }}"
+                         width="28" height="28" alt="MedTrack logo" class="rounded-2">
+                    <span>MedTrack</span>
+                </a>
+                <p class="small text-white-50 mb-0">
+                    Smart Hospital Asset Management System for equipment registries, preventive and corrective maintenance,
+                    calibration alerts, spare-part inventory, and traceable audit workflows.
+                </p>
+            </div>
+            <div class="col-6 col-md-4 col-lg-2">
+                <h6 class="text-white fw-bold small text-uppercase mb-3">Navigation</h6>
+                <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
+                    <li><a href="{{ url_for('home') }}" class="text-white-50 text-decoration-none">Home</a></li>
+                    <li><a href="{{ url_for('home') }}#features" class="text-white-50 text-decoration-none">Features</a></li>
+                    <li><a href="{{ url_for('home') }}#how-it-works" class="text-white-50 text-decoration-none">How It Works</a></li>
+                    <li><a href="{{ url_for('home') }}#about" class="text-white-50 text-decoration-none">About Us</a></li>
+                </ul>
+            </div>
+            <div class="col-6 col-md-4 col-lg-3">
+                <h6 class="text-white fw-bold small text-uppercase mb-3">Platform Capabilities</h6>
+                <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
+                    <li><a href="{{ url_for('home') }}#features" class="text-white-50 text-decoration-none">Equipment &amp; QR Tracking</a></li>
+                    <li><a href="{{ url_for('home') }}#features" class="text-white-50 text-decoration-none">Maintenance &amp; Calibration</a></li>
+                    <li><a href="{{ url_for('home') }}#features" class="text-white-50 text-decoration-none">Inventory &amp; Reporting</a></li>
+                    <li><a href="{{ url_for('home') }}#features" class="text-white-50 text-decoration-none">Departments &amp; Audit Logs</a></li>
+                </ul>
+            </div>
+            <div class="col-md-4 col-lg-3">
+                <h6 class="text-white fw-bold small text-uppercase mb-3">Support &amp; Legal</h6>
+                <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
+                    <li><a href="{{ url_for('contact') }}" class="text-white-50 text-decoration-none">Contact and Support</a></li>
+                    <li>
+                        {% if current_user.is_authenticated %}
+                        <a href="{{ url_for('dashboard') }}" class="text-white-50 text-decoration-none">Access Dashboard</a>
+                        {% else %}
+                        <a href="{{ url_for('login') }}" class="text-white-50 text-decoration-none">Authorized Login</a>
+                        {% endif %}
+                    </li>
+                    <li><a href="{{ url_for('privacy') }}" class="text-white-50 text-decoration-none">Privacy Information</a></li>
+                    <li><a href="{{ url_for('terms') }}" class="text-white-50 text-decoration-none">Terms of Use</a></li>
+                </ul>
+            </div>
+        </div>
+        <hr class="border-secondary opacity-25 my-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small text-white-50">
+            <span>© 2026 MedTrack · Hospital Asset Management System. All rights reserved.</span>
+            <span>Biomedical Equipment, Maintenance &amp; Audit Platform</span>
+        </div>
+    </div>
+</footer>
+{% endblock %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+
+</html>

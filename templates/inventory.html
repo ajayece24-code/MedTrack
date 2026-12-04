@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Hospital Inventory | MedTrack{% endblock %}
+
+{% block content %}
+<div class="{{ 'py-2' if current_role_name == 'Viewer' else 'container py-5' }}">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="{{ 'h4' if current_role_name == 'Viewer' else '' }} text-primary fw-bold mb-1">
+                <i class="bi bi-box-seam me-2"></i>Asset Inventory &amp; Spare Parts
+            </h1>
+            <p class="text-muted mb-0 small">Track spare parts, consumables, stock levels, expiry dates, and stock movements.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if has_permission(PERM_VENDORS_READ) and current_role_name != 'Viewer' %}
+            <a href="{{ url_for('inventory.vendors') }}" class="btn btn-outline-primary btn-sm">🏢 Vendors</a>
+            {% endif %}
+            <a href="{{ url_for('inventory.inventory_transactions') }}" class="btn btn-outline-secondary btn-sm">📜 Transaction Ledger</a>
+            <a href="{{ url_for('inventory.inventory_report') }}" class="btn btn-outline-dark btn-sm">📊 Inventory Report</a>
+            <a href="{{ url_for('inventory.export_inventory_csv_route') }}" class="btn btn-outline-success btn-sm">⬇️ Export CSV</a>
+        </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-sm-4 col-xxl-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <h3 class="h4 text-primary fw-bold mb-1">{{ summary.total_items }}</h3>
+                <small class="fw-semibold text-muted">Total SKUs</small>
+            </div>
+        </div>
+        <div class="col-6 col-sm-4 col-xxl-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <h3 class="h4 text-success fw-bold mb-1">{{ summary.total_units }}</h3>
+                <small class="fw-semibold text-muted">Total Units</small>
+            </div>
+        </div>
+        <div class="col-6 col-sm-4 col-xxl-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <h3 class="h4 text-dark fw-bold mb-1 text-nowrap">${{ "%.2f"|format(summary.total_value) }}</h3>
+                <small class="fw-semibold text-muted">Stock Value</small>
+            </div>
+        </div>
+        <div class="col-6 col-sm-4 col-xxl-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <h3 class="h4 text-warning fw-bold mb-1">{{ summary.low_stock_count }}</h3>
+                <small class="fw-semibold text-muted">Low Stock</small>
+            </div>
+        </div>
+        <div class="col-6 col-sm-4 col-xxl-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <h3 class="h4 text-danger fw-bold mb-1">{{ summary.expired_count }}</h3>
+                <small class="fw-semibold text-muted">Expired</small>
+            </div>
+        </div>
+        <div class="col-6 col-sm-4 col-xxl-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <h3 class="h4 text-info fw-bold mb-1">{{ summary.expiring_soon_count }}</h3>
+                <small class="fw-semibold text-muted">Expiring (30d)</small>
+            </div>
+        </div>
+    </div>
+
+    {% if alerts.total_alerts > 0 %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold text-danger mb-3">🔔 Low Stock &amp; Expiry Alerts ({{ alerts.total_alerts }})</h5>
+            <div class="d-flex flex-column gap-2">
+                {% for al in alerts.low_stock[:5] %}
+                <div class="alert alert-{{ 'danger' if al.severity == 'critical' else 'warning' }} py-2 mb-0 d-flex justify-content-between align-items-center">
+                    <span>📉 {{ al.message }}</span>
+                    <a href="{{ url_for('inventory.inventory_detail', item_id=al.item_id) }}" class="btn btn-sm btn-outline-dark">
+                        {{ 'Restock / View' if can_manage_inventory else 'View Details' }}
+                    </a>
+                </div>
+                {% endfor %}
+                {% for al in alerts.expired[:4] %}
+                <div class="alert alert-danger py-2 mb-0 d-flex justify-content-between align-items-center">
+                    <span>⌛ {{ al.message }}</span>
+                    <a href="{{ url_for('inventory.inventory_detail', item_id=al.item_id) }}" class="btn btn-sm btn-outline-dark">Inspect</a>
+                </div>
+                {% endfor %}
+                {% for al in alerts.expiring_soon[:4] %}
+                <div class="alert alert-warning py-2 mb-0 d-flex justify-content-between align-items-center">
+                    <span>📅 {{ al.message }}</span>
+                    <a href="{{ url_for('inventory.inventory_detail', item_id=al.item_id) }}" class="btn btn-sm btn-outline-dark">View</a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_manage_inventory %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Add Inventory Item</h4>
+            <form method="POST" action="{{ url_for('inventory.create_inventory_item') }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="inv_sku">Item ID (SKU) *</label>
+                    <input id="inv_sku" type="text" name="sku" class="form-control" placeholder="PART-101" required>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold" for="inv_name">Item Name *</label>
+                    <input id="inv_name" type="text" name="name" class="form-control" placeholder="Ventilator HEPA Filter" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="inv_cat">Category</label>
+                    <select id="inv_cat" name="category" class="form-select">
+                        <option value="">Select Category</option>
+                        {% for cat in INVENTORY_CATEGORIES %}
+                        <option value="{{ cat }}">{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="inv_unit">Unit *</label>
+                    <select id="inv_unit" name="unit" class="form-select" required>
+                        {% for u in INVENTORY_UNITS %}
+                        <option value="{{ u }}">{{ u }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="inv_qty">Initial Qty *</label>
+                    <input id="inv_qty" type="number" min="0" name="quantity" class="form-control" value="0" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="inv_min">Minimum Stock *</label>
+                    <input id="inv_min" type="number" min="0" name="minimum_stock" class="form-control" value="2" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="inv_reorder">Reorder Level *</label>
+                    <input id="inv_reorder" type="number" min="0" name="reorder_level" class="form-control" value="5" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="inv_dept">Department</label>
+                    <select id="inv_dept" name="department_id" class="form-select">
+                        <option value="">Central Store</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="inv_vendor">Supplier</label>
+                    <select id="inv_vendor" name="vendor_id" class="form-select">
+                        <option value="">Select Supplier</option>
+                        {% for v in vendors %}
+                        <option value="{{ v.id }}">{{ v.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="inv_price">Purchase Price ($)</label>
+                    <input id="inv_price" type="number" step="0.01" min="0" name="purchase_price" class="form-control" placeholder="0.00">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="inv_expiry">Expiry Date</label>
+                    <input id="inv_expiry" type="date" name="expiry_date" class="form-control">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="inv_notes">Notes</label>
+                    <input id="inv_notes" type="text" name="notes" class="form-control" placeholder="Compatible asset models or storage notes">
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">➕ Add Inventory Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Search & Filter -->
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('inventory.inventory_list') }}" class="row g-2">
+                <div class="col-md-3">
+                    <input type="text" name="q" value="{{ search_query|default('') }}" class="form-control" placeholder="Search Item ID or Name...">
+                </div>
+                <div class="col-md-2">
+                    <select name="category" class="form-select">
+                        <option value="">All Categories</option>
+                        {% for cat in INVENTORY_CATEGORIES %}
+                        <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select name="department_id" class="form-select">
+                        <option value="">All Departments</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}" {% if selected_dept == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select name="stock_filter" class="form-select">
+                        <option value="">All Stock</option>
+                        <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Low Stock</option>
+                        <option value="out" {% if stock_filter == 'out' %}selected{% endif %}>Out of Stock</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select name="expiry_filter" class="form-select">
+                        <option value="">All Expiry</option>
+                        <option value="expired" {% if expiry_filter == 'expired' %}selected{% endif %}>Expired</option>
+                        <option value="expiring_soon" {% if expiry_filter == 'expiring_soon' %}selected{% endif %}>Expiring (30d)</option>
+                    </select>
+                </div>
+                <div class="col-md-1 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary flex-grow-1">Go</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Inventory Table -->
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            {% if items %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Item ID</th>
+                            <th>Item Name</th>
+                            <th>Category</th>
+                            <th>Stock</th>
+                            <th>Min / Reorder</th>
+                            <th>Department</th>
+                            <th>Supplier</th>
+                            <th>Price</th>
+                            <th>Expiry</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for it in items %}
+                        <tr>
+                            <td class="fw-semibold">{{ it.sku }}</td>
+                            <td class="fw-semibold">{{ it.name }}</td>
+                            <td>{{ it.category or "—" }}</td>
+                            <td>
+                                <span class="badge bg-{{ 'danger' if it.quantity <= it.minimum_stock else ('warning text-dark' if it.is_low_stock else 'success') }}">
+                                    {{ it.quantity }} {{ it.unit }}
+                                </span>
+                            </td>
+                            <td>{{ it.minimum_stock }} / {{ it.reorder_level }}</td>
+                            <td>{{ it.department.name if it.department else "Central" }}</td>
+                            <td>
+                                {% if it.vendor %}
+                                <a href="{{ url_for('inventory.vendor_detail', vendor_id=it.vendor.id) }}">{{ it.vendor.name }}</a>
+                                {% else %}—{% endif %}
+                            </td>
+                            <td>{{ "$%.2f"|format(it.purchase_price) if it.purchase_price is not none else "—" }}</td>
+                            <td>{{ it.expiry_date.isoformat() if it.expiry_date else "—" }}</td>
+                            <td>
+                                <a href="{{ url_for('inventory.inventory_detail', item_id=it.id) }}" class="btn btn-sm btn-outline-primary text-nowrap">
+                                    {{ 'Manage Stock' if (can_manage_inventory or can_consume_inventory) else 'View Details' }}
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'inventory.inventory_list', 'page', {'q': search_query|default(''), 'category': selected_category|default(''), 'department_id': selected_dept or '', 'vendor_id': selected_vendor or '', 'stock_filter': stock_filter|default(''), 'expiry_filter': expiry_filter|default('')}) }}
+            {% else %}
+            <div class="alert alert-info mb-0">No inventory items match the selected filters.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

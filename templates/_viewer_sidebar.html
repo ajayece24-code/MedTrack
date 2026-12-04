@@ -1,0 +1,94 @@
+{% set v_hosp = viewer_hospital_info if viewer_hospital_info is defined else hospital %}
+{% set v_scoped = viewer_dept_scoped if viewer_dept_scoped is defined else auth_dept_scoped %}
+{% set v_active = viewer_active_nav if viewer_active_nav is defined else active_nav %}
+<aside class="viewer-sidebar-col no-print">
+    <div class="d-lg-none mb-2">
+        <button class="btn btn-outline-primary w-100 fw-semibold d-flex justify-content-between align-items-center"
+                type="button" data-bs-toggle="collapse" data-bs-target="#viewerSidebarMenu"
+                aria-expanded="false" aria-controls="viewerSidebarMenu">
+            <span><i class="bi bi-list me-2"></i>Viewer Navigation</span>
+            <span class="small text-muted">Menu</span>
+        </button>
+    </div>
+    <div class="collapse d-lg-block" id="viewerSidebarMenu">
+        <div class="card shadow-sm viewer-sidebar-card sticky-lg-top" style="top: 1rem;">
+            <div class="card-header viewer-sidebar-header py-3">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <span class="fw-bold"><i class="bi bi-shield-check me-2"></i>Viewer Portal</span>
+                    <span class="badge bg-warning text-dark">Read-Only</span>
+                </div>
+                {% if v_hosp %}
+                <div class="small opacity-75 mt-2">{{ v_hosp.name }}</div>
+                <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+                    <span class="badge bg-light text-dark">{{ v_hosp.code }}</span>
+                    {% if v_scoped %}
+                    <span class="badge bg-info text-dark">Dept-Scoped</span>
+                    {% else %}
+                    <span class="badge bg-light text-primary">Hospital-Wide</span>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            <div class="card-body p-2">
+                <nav class="nav flex-column viewer-nav gap-1" aria-label="Viewer sidebar navigation">
+                    <a class="nav-link {% if v_active == 'dashboard' %}active{% endif %}"
+                       href="{{ url_for('viewer_dashboard') }}">
+                        <i class="bi bi-speedometer2"></i>
+                        <span>Dashboard</span>
+                    </a>
+                    <a class="nav-link"
+                       href="{{ url_for('viewer_dashboard') }}#viewer-equipment">
+                        <i class="bi bi-hdd-stack"></i>
+                        <span>Equipment</span>
+                    </a>
+                    <a class="nav-link {% if v_active == 'maintenance' %}active{% endif %}"
+                       href="{{ url_for('viewer_maintenance') }}">
+                        <i class="bi bi-wrench-adjustable"></i>
+                        <span>Maintenance History</span>
+                    </a>
+                    {% if has_permission(PERM_EQUIPMENT_READ) %}
+                    <a class="nav-link {% if v_active == 'calibration' %}active{% endif %}"
+                       href="{{ url_for('maintenance.calibrations') }}">
+                        <i class="bi bi-rulers"></i>
+                        <span>Calibration</span>
+                    </a>
+                    {% endif %}
+                    {% if has_permission(PERM_INVENTORY_READ) %}
+                    <a class="nav-link {% if v_active == 'inventory' %}active{% endif %}"
+                       href="{{ url_for('inventory.inventory_list') }}">
+                        <i class="bi bi-box-seam"></i>
+                        <span>Inventory</span>
+                    </a>
+                    {% endif %}
+                    {% if has_permission(PERM_REPORTS_READ) %}
+                    <a class="nav-link {% if v_active == 'reports' %}active{% endif %}"
+                       href="{{ url_for('reports_center') }}">
+                        <i class="bi bi-file-earmark-bar-graph"></i>
+                        <span>Reports</span>
+                    </a>
+                    {% endif %}
+                    {% if has_permission(PERM_AUDIT_READ) %}
+                    <a class="nav-link {% if v_active == 'audit' %}active{% endif %}"
+                       href="{{ url_for('audit_logs') }}">
+                        <i class="bi bi-journal-check"></i>
+                        <span>Audit Logs</span>
+                    </a>
+                    {% endif %}
+                    <hr class="my-2">
+                    <a class="nav-link {% if v_active == 'profile' %}active{% endif %}"
+                       href="{{ url_for('change_password') }}">
+                        <i class="bi bi-person-lock"></i>
+                        <span>Profile ({{ current_user.username }})</span>
+                    </a>
+                    <form method="POST" action="{{ url_for('logout') }}" class="m-0">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="nav-link w-100 text-start text-danger border-0 bg-transparent">
+                            <i class="bi bi-box-arrow-right"></i>
+                            <span>Logout</span>
+                        </button>
+                    </form>
+                </nav>
+            </div>
+        </div>
+    </div>
+</aside>

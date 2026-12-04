@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block title %}{{ wo.work_order_number }} | Work Order Details{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="h3 text-primary fw-bold mb-1">🛠️ Work Order {{ wo.work_order_number }}</h1>
+            <p class="text-muted mb-0">
+                Asset: <a href="{{ url_for('equipment_details', equipment_id=equipment.equipment_code) }}">{{ equipment.equipment_code }} — {{ equipment.name }}</a>
+                {% if equipment.is_safety_critical %}
+                <span class="badge bg-danger ms-2">Safety-Critical Asset</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('maintenance.work_order_service_report', wo_id=wo.id) }}" class="btn btn-outline-dark">🖨️ Printable Service Report</a>
+            <a href="{{ url_for('maintenance.work_order_service_report_pdf', wo_id=wo.id) }}" class="btn btn-outline-success">⬇️ PDF Report</a>
+            <a href="{{ url_for('work_orders') }}" class="btn btn-outline-secondary">← All Work Orders</a>
+        </div>
+    </div>
+
+    {% if equipment.is_safety_critical and (equipment.safety_inspection_status == 'Pending Inspection' or wo.inspection_status == 'Pending Inspection') %}
+    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <strong>⚠️ Safety-Critical Post-Maintenance Inspection Required:</strong>
+            This asset cannot automatically return to operational status until an authorized inspector approves clearance.
+        </div>
+        {% if can_inspect %}
+        <a href="#safetyInspectionCard" class="btn btn-sm btn-dark">Inspect &amp; Approve Below</a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card shadow border-0 mb-4">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">Execution &amp; Service Record</h4>
+                    <form method="POST" action="{{ url_for('maintenance.work_order_detail', wo_id=wo.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="wo_status">Status</label>
+                                <select id="wo_status" name="status" class="form-select" {% if not can_update %}disabled{% endif %}>
+                                    {% for st in WORK_ORDER_STATUSES %}
+                                    {% if st not in ['Completed', 'Cancelled'] or can_close or wo.status == st %}
+                                    <option value="{{ st }}" {% if wo.status == st %}selected{% endif %}>{{ st }}</option>
+                                    {% endif %}
+                                    {% endfor %}
+                                </select>
+                                {% if not can_close %}
+                                <small class="text-muted">Only authorized biomedical engineers or administrators may close work orders.</small>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="wo_priority">Priority</label>
+                                <select id="wo_priority" name="priority" class="form-select" {% if not can_manage %}disabled{% endif %}>
+                                    {% for pr in WORK_ORDER_PRIORITIES %}
+                                    <option value="{{ pr }}" {% if wo.priority == pr %}selected{% endif %}>{{ pr }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="wo_assigned">Assigned Technician</label>
+                                <select id="wo_assigned" name="assigned_to_user_id" class="form-select" {% if not can_manage %}disabled{% endif %}>
+                                    <option value="">Unassigned</option>
+                                    {% for tech in technicians %}
+                                    <option value="{{ tech.id }}" {% if wo.assigned_to_user_id == tech.id %}selected{% endif %}>{{ tech.username }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="start_date">Start Date</label>
+                                <input id="start_date" type="date" name="start_date" class="form-control"
+                                       value="{{ wo.start_date.isoformat() if wo.start_date else '' }}" {% if not can_update %}readonly{% endif %}>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="completion_date">Completion Date</label>
+                                <input id="completion_date" type="date" name="completion_date" class="form-control"
+                                       value="{{ wo.completion_date.isoformat() if wo.completion_date else '' }}" {% if not can_update %}readonly{% endif %}>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="service_cost">Service Cost ($)</label>
+                                <input id="service_cost" type="number" step="0.01" min="0" name="service_cost" class="form-control"
+                                       value="{{ wo.service_cost if wo.service_cost is not none else '' }}" {% if not can_update %}readonly{% endif %}>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="service_description">Service Description / Findings</label>
+                                <textarea id="service_description" name="service_description" class="form-control" rows="3"
+                                          placeholder="Describe diagnostics, repairs, or preventive steps performed"
+                                          {% if not can_update %}readonly{% endif %}>{{ wo.service_description or '' }}</textarea>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="spare_parts_used">Spare Parts Used</label>
+                                <textarea id="spare_parts_used" name="spare_parts_used" class="form-control" rows="2"
+                                          placeholder="Example: HEPA filter x2, O2 sensor cell x1"
+                                          {% if not can_update %}readonly{% endif %}>{{ wo.spare_parts_used or '' }}</textarea>
+                            </div>
+
+                            {% if can_close and not equipment.is_safety_critical %}
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="mark_operational" value="1" id="mark_operational">
+                                    <label class="form-check-label" for="mark_operational">
+                                        Return non-critical equipment to <strong>Available</strong> upon work order completion
+                                    </label>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        {% if can_update %}
+                        <button type="submit" class="btn btn-primary mt-3">💾 Save Work Order Updates</button>
+                        {% endif %}
+                    </form>
+                </div>
+            </div>
+
+            {% if equipment.is_safety_critical and can_inspect %}
+            <div class="card shadow border-0 mb-4" id="safetyInspectionCard">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold text-danger mb-2">🛡️ Post-Maintenance Safety Inspection &amp; Approval</h4>
+                    <p class="text-muted small mb-3">
+                        Safety-critical devices require authorized inspection clearance before returning to operational status.
+                        Current inspection status: <strong>{{ equipment.safety_inspection_status or 'Not Pending' }}</strong>
+                    </p>
+                    <form method="POST" action="{{ url_for('maintenance.safety_inspection', equipment_id=equipment.equipment_code) }}" class="row g-3">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="work_order_id" value="{{ wo.id }}">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold" for="insp_decision">Inspection Decision</label>
+                            <select id="insp_decision" name="decision" class="form-select" required>
+                                <option value="Approved">Approved (Return to Service)</option>
+                                <option value="Rejected">Rejected (Keep Out of Service)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold" for="insp_target">Target Operational Status</label>
+                            <select id="insp_target" name="target_status" class="form-select">
+                                <option value="Available">Available</option>
+                                <option value="In Use">In Use</option>
+                            </select>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold" for="insp_notes">Inspection Notes</label>
+                            <input id="insp_notes" type="text" name="inspection_notes" class="form-control"
+                                   placeholder="Electrical safety, alarm verification, functional QA notes">
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-dark">✅ Submit Safety Inspection Decision</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card shadow border-0 mb-4">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3">📋 Work Order Summary</h5>
+                    <p class="mb-2"><strong>Title:</strong> {{ wo.title }}</p>
+                    <p class="mb-2"><strong>Type:</strong> {{ wo.maintenance_type }}</p>
+                    <p class="mb-2"><strong>Department:</strong> {{ equipment.department_name }}</p>
+                    <p class="mb-2"><strong>Asset Status:</strong> {{ equipment.status }}</p>
+                    <p class="mb-2"><strong>Due Date:</strong> {{ wo.due_date.isoformat() if wo.due_date else "—" }}</p>
+                    <p class="mb-2"><strong>Next PM Due:</strong> {{ equipment.maintenance_date_str or "—" }}</p>
+                    <p class="mb-2"><strong>Closed By:</strong> {{ wo.closed_by_user.username if wo.closed_by_user else "—" }}</p>
+                    <p class="mb-0"><strong>Request Details:</strong> {{ wo.description or "—" }}</p>
+                </div>
+            </div>
+
+            <div class="card shadow border-0">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3">📎 Maintenance Documents</h5>
+                    {% if can_update %}
+                    <form method="POST" action="{{ url_for('maintenance.upload_work_order_document', wo_id=wo.id) }}" enctype="multipart/form-data" class="mb-3">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-2">
+                            <input type="file" name="document_file" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="mb-2">
+                            <input type="text" name="doc_notes" class="form-control form-control-sm" placeholder="Document notes (optional)">
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-outline-primary w-100">⬆️ Attach Document</button>
+                    </form>
+                    {% endif %}
+
+                    {% if wo.documents %}
+                    <ul class="list-group list-group-flush">
+                        {% for doc in wo.documents %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-semibold small">{{ doc.file_name }}</div>
+                                {% if doc.notes %}<small class="text-muted">{{ doc.notes }}</small>{% endif %}
+                            </div>
+                            <a href="{{ url_for('maintenance.download_maintenance_document', doc_id=doc.id) }}" class="btn btn-sm btn-outline-secondary">⬇️</a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="text-muted small mb-0">No documents attached yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

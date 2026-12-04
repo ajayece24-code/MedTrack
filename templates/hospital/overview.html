@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}Hospital Profile & Configuration | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    {% set active_tab = 'overview' %}
+    {% include "hospital/_nav.html" %}
+
+    {% if all_hospitals %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <form method="GET" action="{{ url_for('hospital_admin.overview') }}" class="d-flex align-items-center gap-2">
+                <label class="form-label fw-semibold mb-0" for="hospitalSwitch">Active Hospital:</label>
+                <select id="hospitalSwitch" name="hospital_id" class="form-select" style="width: auto;">
+                    {% for h in all_hospitals %}
+                    <option value="{{ h.id }}" {% if h.id == hospital.id %}selected{% endif %}>{{ h.name }} ({{ h.code }})</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-outline-primary">Switch</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Overview Stats -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="fs-3 fw-bold text-primary">{{ stats.active_depts }}/{{ stats.total_depts }}</div>
+                <small class="text-muted">Active Depts</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="fs-3 fw-bold text-info">{{ stats.total_buildings }}</div>
+                <small class="text-muted">Buildings</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="fs-3 fw-bold text-secondary">{{ stats.total_floors }}</div>
+                <small class="text-muted">Floors</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="fs-3 fw-bold text-success">{{ stats.total_locations }}</div>
+                <small class="text-muted">Locations</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="fs-3 fw-bold text-warning">{{ stats.total_equipment }}</div>
+                <small class="text-muted">Equipment</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="fs-3 fw-bold text-dark">{{ stats.total_users }}</div>
+                <small class="text-muted">Users</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Hospital Profile -->
+        <div class="col-lg-7">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">🏥 Hospital Profile</h4>
+                    <form method="POST" action="{{ url_for('hospital_admin.update_profile') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold" for="hospName">Hospital Name</label>
+                                <input id="hospName" type="text" name="name" class="form-control" value="{{ hospital.name }}" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="hospCode">Hospital Code</label>
+                                <input id="hospCode" type="text" name="code" class="form-control" value="{{ hospital.code }}" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="hospAddress">Address</label>
+                                <input id="hospAddress" type="text" name="address" class="form-control" value="{{ hospital.address or '' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="hospCity">City</label>
+                                <input id="hospCity" type="text" name="city" class="form-control" value="{{ hospital.city or '' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="hospState">State</label>
+                                <input id="hospState" type="text" name="state" class="form-control" value="{{ hospital.state or '' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="hospCountry">Country</label>
+                                <input id="hospCountry" type="text" name="country" class="form-control" value="{{ hospital.country or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="hospPhone">Phone</label>
+                                <input id="hospPhone" type="text" name="phone" class="form-control" value="{{ hospital.phone or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="hospEmail">Support Email</label>
+                                <input id="hospEmail" type="email" name="email" class="form-control" value="{{ hospital.email or '' }}">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary mt-4">💾 Save Hospital Profile</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hospital Configuration -->
+        <div class="col-lg-5">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">⚙️ Hospital Configuration</h4>
+                    <form method="POST" action="{{ url_for('hospital_admin.update_config') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="hospTz">Timezone</label>
+                            <input id="hospTz" type="text" name="timezone" class="form-control" value="{{ hospital.timezone }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="alertDays">Maintenance Alert Window (Days)</label>
+                            <input id="alertDays" type="number" name="maintenance_alert_days" min="1" max="365" class="form-control" value="{{ hospital.maintenance_alert_days }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="pageSize">Default Pagination Size</label>
+                            <input id="pageSize" type="number" name="default_page_size" min="5" max="100" class="form-control" value="{{ hospital.default_page_size }}" required>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input id="reqApproval" class="form-check-input" type="checkbox" name="require_work_order_approval" value="1" {% if hospital.require_work_order_approval %}checked{% endif %}>
+                            <label class="form-check-label" for="reqApproval">Require Work Order Approval</label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input id="allowTransfer" class="form-check-input" type="checkbox" name="allow_cross_department_transfer" value="1" {% if hospital.allow_cross_department_transfer %}checked{% endif %}>
+                            <label class="form-check-label" for="allowTransfer">Allow Cross-Department Equipment Transfers</label>
+                        </div>
+                        <div class="form-check mb-4">
+                            <input id="allowNegStock" class="form-check-input" type="checkbox" name="allow_negative_stock" value="1" {% if hospital.allow_negative_stock %}checked{% endif %}>
+                            <label class="form-check-label" for="allowNegStock">Allow Authorized Negative Stock Overrides (Business Rule)</label>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">💾 Save Configuration</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if has_permission(PERM_PUBLIC_PORTAL_MANAGE) %}
+    {% set pub = hospital.public_profile %}
+    <div class="card shadow border-0 mt-4">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h4 class="fw-bold mb-1">🌐 Public Patient Portal Publication</h4>
+                    <small class="text-muted">Control whether this hospital's approved summary profile appears on the public patient discovery portal.</small>
+                </div>
+                <span class="badge bg-{{ 'success' if pub and pub.is_published else 'secondary' }}">
+                    {{ 'Published' if pub and pub.is_published else 'Unpublished (Private)' }}
+                </span>
+            </div>
+            <form method="POST" action="{{ url_for('patient.update_public_profile') }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="pubName">Public Display Name</label>
+                    <input id="pubName" type="text" name="public_name" class="form-control" value="{{ pub.public_name if pub and pub.public_name else hospital.name }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="pubTagline">Public Tagline</label>
+                    <input id="pubTagline" type="text" name="tagline" class="form-control" value="{{ pub.tagline if pub and pub.tagline else '' }}" placeholder="Multi-specialty diagnostic &amp; clinical facility">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="pubAccr">Verified Accreditations</label>
+                    <input id="pubAccr" type="text" name="accreditations_text" class="form-control" value="{{ pub.accreditations_text if pub and pub.accreditations_text else '' }}" placeholder="Optional verified accreditation text">
+                </div>
+                <div class="col-md-9">
+                    <label class="form-label fw-semibold" for="pubSummary">Public Overview Summary</label>
+                    <input id="pubSummary" type="text" name="public_summary" class="form-control" value="{{ pub.public_summary if pub and pub.public_summary else '' }}">
+                </div>
+                <div class="col-md-3 d-flex flex-column justify-content-end">
+                    <div class="form-check mb-2">
+                        <input id="pubToggle" class="form-check-input" type="checkbox" name="is_published" value="1" {% if pub and pub.is_published %}checked{% endif %}>
+                        <label class="form-check-label fw-semibold" for="pubToggle">Publish to Patient Portal</label>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary w-100">Save Publication Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if current_role_name == 'Super Admin' %}
+    <div class="card shadow border-0 mt-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Register New Hospital</h4>
+            <form method="POST" action="{{ url_for('hospital_admin.create_hospital') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="newHospName">Hospital Name</label>
+                    <input id="newHospName" type="text" name="name" class="form-control" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="newHospCode">Hospital Code</label>
+                    <input id="newHospCode" type="text" name="code" class="form-control" placeholder="HOSP-02" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="newHospCity">City</label>
+                    <input id="newHospCity" type="text" name="city" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check mb-2">
+                        <input id="seedSamples" class="form-check-input" type="checkbox" name="seed_sample_departments" value="1" checked>
+                        <label class="form-check-label" for="seedSamples">Seed sample departments</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Create Hospital</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

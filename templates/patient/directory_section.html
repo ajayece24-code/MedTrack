@@ -1,0 +1,560 @@
+{% extends "base.html" %}
+
+{% block title %}{{ section_title }} | MedTrack Patient Portal{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <span class="text-uppercase fw-bold small text-primary">Patient Discovery Portal</span>
+            <h1 class="h2 fw-bold text-primary mb-1">{{ section_title }}</h1>
+            <p class="text-muted mb-0">{{ section_subtitle }}</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if section_kind in ['doctors', 'services', 'departments'] %}
+            <a href="{{ url_for('patient.live_queue') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-people-fill me-1"></i>Live Queues &amp; Wait Times
+            </a>
+            {% endif %}
+            <a href="{{ url_for('home') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Back to Home
+            </a>
+        </div>
+    </div>
+
+    {% if section_kind == 'doctors' %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-3">
+            <form method="GET" action="{{ url_for('patient.find_doctors') }}" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="fDocQ">Doctor or Condition</label>
+                    <input id="fDocQ" type="text" name="q" value="{{ search_query|default('') }}" class="form-control form-control-sm" placeholder="Name, keyword...">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fDocSpec">Specialization</label>
+                    <select id="fDocSpec" name="specialization" class="form-select form-select-sm">
+                        <option value="">All Specialties</option>
+                        {% for sp in specializations|default([]) %}
+                        <option value="{{ sp }}" {% if selected_specialization == sp %}selected{% endif %}>{{ sp }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fDocDept">Department</label>
+                    <select id="fDocDept" name="department" class="form-select form-select-sm">
+                        <option value="">All Departments</option>
+                        {% for dp in departments_list|default([]) %}
+                        <option value="{{ dp }}" {% if selected_department == dp %}selected{% endif %}>{{ dp }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fDocDay">Consultation Day</label>
+                    <select id="fDocDay" name="day" class="form-select form-select-sm">
+                        <option value="">Any Day</option>
+                        {% for wd in weekday_names|default([]) %}
+                        <option value="{{ loop.index0 }}" {% if selected_day is not none and selected_day == loop.index0 %}selected{% endif %}>{{ wd }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fDocAvail">Status</label>
+                    <select id="fDocAvail" name="availability" class="form-select form-select-sm">
+                        <option value="">All Statuses</option>
+                        {% for st in availability_options|default([]) %}
+                        <option value="{{ st }}" {% if selected_availability == st %}selected{% endif %}>{{ st }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-1 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Go</button>
+                    <a href="{{ url_for('patient.find_doctors') }}" class="btn btn-outline-secondary btn-sm" title="Reset">↻</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% elif section_kind == 'services' %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-3">
+            <form method="GET" action="{{ url_for('patient.medical_tests') }}" class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="fSvcQ">Search Test or Code</label>
+                    <input id="fSvcQ" type="text" name="q" value="{{ search_query|default('') }}" class="form-control form-control-sm" placeholder="ECG, Ultrasound, Blood Test...">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="fSvcCat">Category</label>
+                    <select id="fSvcCat" name="category" class="form-select form-select-sm">
+                        <option value="">All Categories</option>
+                        {% for cat in categories_list|default([]) %}
+                        <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fSvcDept">Department</label>
+                    <select id="fSvcDept" name="department" class="form-select form-select-sm">
+                        <option value="">All Departments</option>
+                        {% for dp in departments_list|default([]) %}
+                        <option value="{{ dp }}" {% if selected_department == dp %}selected{% endif %}>{{ dp }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fSvcAv">Availability</label>
+                    <select id="fSvcAv" name="availability" class="form-select form-select-sm">
+                        <option value="">All States</option>
+                        {% for av in availability_states|default([]) %}
+                        <option value="{{ av }}" {% if selected_availability == av %}selected{% endif %}>{{ av }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-1 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Go</button>
+                    <a href="{{ url_for('patient.medical_tests') }}" class="btn btn-outline-secondary btn-sm" title="Reset">↻</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% elif section_kind == 'equipment' %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-3">
+            <form method="GET" action="{{ url_for('patient.public_equipment') }}" class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="fEqQ">Search Equipment</label>
+                    <input id="fEqQ" type="text" name="q" value="{{ search_query|default('') }}" class="form-control form-control-sm" placeholder="Name, model, clinical purpose...">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="fEqCat">Category</label>
+                    <select id="fEqCat" name="category" class="form-select form-select-sm">
+                        <option value="">All Categories</option>
+                        {% for cat in categories_list|default([]) %}
+                        <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fEqDept">Department</label>
+                    <select id="fEqDept" name="department" class="form-select form-select-sm">
+                        <option value="">All Departments</option>
+                        {% for dp in departments_list|default([]) %}
+                        <option value="{{ dp }}" {% if selected_department == dp %}selected{% endif %}>{{ dp }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1" for="fEqSt">Status</label>
+                    <select id="fEqSt" name="status" class="form-select form-select-sm">
+                        <option value="">All Statuses</option>
+                        <option value="Operational" {% if selected_status == 'Operational' %}selected{% endif %}>Operational</option>
+                        <option value="Under Maintenance" {% if selected_status == 'Under Maintenance' %}selected{% endif %}>Under Maintenance</option>
+                        <option value="Temporarily Out of Service" {% if selected_status == 'Temporarily Out of Service' %}selected{% endif %}>Temporarily Out of Service</option>
+                    </select>
+                </div>
+                <div class="col-md-1 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Go</button>
+                    <a href="{{ url_for('patient.public_equipment') }}" class="btn btn-outline-secondary btn-sm" title="Reset">↻</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if overview.hospitals|length == 0 %}
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle-fill me-2"></i>
+        <strong>No Published Hospital Profiles Yet:</strong> Public discovery records are displayed only after authorized hospital administrators publish approved hospital profiles and verify resources. No synthetic public estimates are shown.
+    </div>
+    {% elif section_kind == 'doctors' %}
+        {% if doctor_cards %}
+        <div class="alert alert-light border small mb-4">
+            <i class="bi bi-calendar2-check text-primary me-1"></i>
+            <strong>Scheduled vs Confirmed Availability:</strong> Consultation times below reflect published specialist rosters and do not guarantee confirmed individual appointment availability. Contact the hospital desk to confirm booking.
+        </div>
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            {% for card in doctor_cards %}
+            {% set doc = card.doctor %}
+            <div class="col">
+                <div class="card shadow-sm border-0 h-100 mt-portal-card">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <div class="text-center flex-shrink-0">
+                                {% if doc.photo_path %}
+                                <img src="{{ url_for('static', filename=doc.photo_path) }}" alt="{{ doc.full_name }}"
+                                     class="rounded-3 border" style="width: 68px; height: 68px; object-fit: cover;">
+                                {% else %}
+                                <img src="{{ url_for('static', filename='images/doctor-placeholder.svg') }}" alt="Representative specialist illustration"
+                                     class="rounded-3 border" style="width: 68px; height: 68px; object-fit: cover;">
+                                <div class="text-muted" style="font-size: 0.65rem;">Representative</div>
+                                {% endif %}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                    {% if card.is_demo %}<span class="badge bg-warning text-dark">DEMO</span>{% endif %}
+                                    <span class="badge bg-{{ 'success' if doc.availability_status == 'Available' else ('info text-dark' if doc.availability_status == 'Schedule Only' else 'secondary') }}">{{ doc.availability_status }}</span>
+                                </div>
+                                <h2 class="h5 fw-bold mb-0">{{ doc.full_name }}</h2>
+                                <div class="small text-primary fw-semibold">{{ doc.specialization }}</div>
+                            </div>
+                        </div>
+
+                        <div class="small text-dark mb-2">
+                            <div><strong>Department:</strong> {{ doc.department.name }}</div>
+                            <div><strong>Qualifications:</strong> {{ doc.qualifications or "Not specified" }}</div>
+                            <div><strong>Experience:</strong> {{ (doc.experience_years ~ " yrs exp. (verified)") if doc.experience_years is not none else "Verified clinician" }}</div>
+                            <div><strong>Consultation Hours:</strong> {{ card.hours_summary }}</div>
+                        </div>
+
+                        <p class="small text-muted flex-grow-1 mb-2">{{ doc.consultation_summary or "Scheduled outpatient specialist roster." }}</p>
+
+                        {% if card.next_slot %}
+                        <div class="small text-success fw-semibold mb-2">
+                            <i class="bi bi-clock me-1"></i>Next Scheduled Roster: {{ card.next_slot }}
+                        </div>
+                        {% endif %}
+
+                        {% if card.live_queue %}
+                        <div class="p-2 rounded bg-light border small d-flex justify-content-between align-items-center mb-3">
+                            <span>Queue: <strong class="text-primary">{{ card.live_queue.estimated_wait_label }}</strong> ({{ card.live_queue.waiting_count }} waiting)</span>
+                            <a href="{{ url_for('patient.live_queue', hospital_id=doc.hospital_id, department=doc.department.name) }}" class="text-decoration-none fw-semibold">Queue →</a>
+                        </div>
+                        {% endif %}
+
+                        <a href="{{ url_for('patient.doctor_profile', doctor_id=doc.id) }}" class="btn btn-primary w-100 fw-semibold mt-auto">
+                            View Specialist Profile &amp; Schedule
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border">No verified specialists match the selected criteria or have been published yet.</div>
+        {% endif %}
+
+    {% elif section_kind == 'services' %}
+        <div class="alert alert-light border small mb-4">
+            <i class="bi bi-info-circle text-primary me-1"></i>
+            <strong>Clinical Planning Notice:</strong> Diagnostic listings summarize hospital services and preparation guidance only; they do not imply you require a test or replace medical consultation.
+        </div>
+        {% if services %}
+        <div class="row row-cols-1 row-cols-lg-2 g-3">
+            {% for item in services %}
+            {% set svc = item.service %}
+            {% set avail = item.availability %}
+            {% set lead = item.lead_equipment %}
+            <div class="col">
+                <div class="card shadow-sm border-0 h-100 mt-portal-card">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex gap-3 align-items-start mb-3">
+                            <div class="flex-shrink-0 text-center" style="width: 88px;">
+                                {% if lead %}
+                                <img src="{{ url_for('static', filename=lead.image_path) }}" alt="{{ lead.equipment_name }}"
+                                     class="img-fluid rounded border bg-light" style="width: 88px; height: 64px; object-fit: contain;">
+                                {% if lead.is_representative_image %}<div class="text-muted" style="font-size: 0.65rem;">Representative</div>{% endif %}
+                                {% else %}
+                                <img src="{{ url_for('static', filename='images/equipment/medical-general.svg') }}" alt="Representative Medical Service Visual"
+                                     class="img-fluid rounded border bg-light" style="width: 88px; height: 64px; object-fit: contain;">
+                                <div class="text-muted" style="font-size: 0.65rem;">Representative</div>
+                                {% endif %}
+                            </div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <h2 class="h5 fw-bold mb-0">{{ svc.name }}</h2>
+                                    <span class="badge bg-{{ avail[2] }} flex-shrink-0">{{ avail[1] }}</span>
+                                </div>
+                                <div class="small text-muted">
+                                    {{ svc.department.name }} · {{ svc.category }}
+                                    {% if item.is_demo %}<span class="badge bg-warning text-dark ms-1">DEMO</span>{% endif %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="small text-dark mb-2">{{ svc.description or "Hospital diagnostic or clinical service." }}</p>
+                        <div class="small text-secondary mb-2">{{ avail[3] }}</div>
+
+                        <div class="d-flex flex-wrap gap-2 small mb-2">
+                            <span class="badge bg-light text-dark border"><i class="bi bi-clock me-1"></i>{{ svc.operating_hours_summary or "Hours unconfirmed" }}</span>
+                            <span class="badge bg-light text-dark border">{{ "Appointment Required" if svc.appointment_required else "Walk-In / Direct Desk" }}</span>
+                            {% if svc.price_published and svc.published_price is not none %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Fee: {{ item.currency_symbol }}{{ "%.2f"|format(svc.published_price) }} ({{ item.currency_code }})</span>
+                            {% endif %}
+                            {% if item.linked_queue %}
+                            <span class="badge bg-{{ item.linked_queue.crowd_tone }}-subtle text-dark border">Est. Queue Wait: {{ item.linked_queue.estimated_wait_label }}</span>
+                            {% endif %}
+                        </div>
+
+                        {% if svc.preparation_notes %}
+                        <div class="alert alert-light border py-2 px-3 small mb-3">
+                            <strong>Preparation:</strong> {{ svc.preparation_notes }}
+                        </div>
+                        {% endif %}
+
+                        {% if item.required_equipment or item.supporting_equipment %}
+                        <div class="pt-2 border-top small mb-3">
+                            {% if item.required_equipment %}
+                            <div class="mb-1"><strong>Linked Equipment:</strong>
+                                {% for eq in item.required_equipment %}
+                                <span class="badge bg-{{ eq.status_tone }}-subtle text-{{ eq.status_tone }} border">{{ eq.equipment_name }} ({{ eq.status_label }})</span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            {% if item.supporting_equipment %}
+                            <div><strong>Supporting Equipment:</strong>
+                                {% for eq in item.supporting_equipment %}
+                                <span class="badge bg-light text-dark border">{{ eq.equipment_name }}</span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        <div class="mt-auto d-flex gap-2">
+                            <a href="{{ url_for('patient.service_detail', service_id=svc.id) }}" class="btn btn-primary flex-grow-1 fw-semibold">
+                                View Service Details
+                            </a>
+                            {% if item.linked_queue %}
+                            <a href="{{ url_for('patient.live_queue', hospital_id=svc.hospital_id, service_id=svc.id) }}" class="btn btn-outline-primary fw-semibold">
+                                Queue
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border">No hospital diagnostic services or tests match your search or have been published yet.</div>
+        {% endif %}
+
+    {% elif section_kind == 'equipment' %}
+        <div class="alert alert-light border small mb-4">
+            <i class="bi bi-shield-check text-primary me-1"></i>
+            <strong>Transparency Notice:</strong> Published equipment status reflects internal maintenance &amp; calibration governance and does not represent a guarantee of patient treatment availability or clinical safety clearance; serial numbers, QR tokens, exact room coordinates, purchase prices, and internal notes are strictly redacted.
+        </div>
+        {% if equipment_items %}
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            {% for eq in equipment_items %}
+            <div class="col">
+                <div class="card shadow-sm border-0 h-100 mt-portal-card">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="text-center mb-3">
+                            <img src="{{ url_for('static', filename=eq.image_path) }}" alt="{{ eq.equipment_name }}"
+                                 class="img-fluid rounded border bg-light w-100" style="max-height: 150px; object-fit: contain;">
+                            {% if eq.is_representative_image %}
+                            <div class="text-muted mt-1" style="font-size: 0.7rem;">Representative Category Image</div>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <h2 class="h6 fw-bold mb-0">{{ eq.equipment_name }}</h2>
+                            <span class="badge bg-{{ eq.status_tone }} flex-shrink-0">{{ eq.status_label }}</span>
+                        </div>
+                        <div class="small text-dark mb-1">
+                            <strong>Manufacturer:</strong> {{ eq.manufacturer }} · <strong>Model:</strong> {{ eq.model_number }}
+                        </div>
+                        <div class="small text-muted mb-2">
+                            {{ eq.category_name }} · {{ eq.department_name }}
+                            {% if eq.is_demo %}<span class="badge bg-warning text-dark ms-1">DEMO</span>{% endif %}
+                        </div>
+                        <p class="small text-muted flex-grow-1 mb-2">{{ eq.clinical_purpose }}</p>
+                        <div class="border-top pt-2 small text-secondary">
+                            <div><strong>Maintenance:</strong> {{ eq.maintenance_transparency }}</div>
+                            <div><strong>Calibration:</strong> {{ eq.calibration_transparency }}</div>
+                            <div><strong>Last Verified:</strong> {{ eq.last_verified_date }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border">No equipment records have been approved for public listing yet.</div>
+        {% endif %}
+
+    {% elif section_kind == 'departments' %}
+        {% if departments %}
+        <div class="row row-cols-1 row-cols-md-3 g-3">
+            {% for dept in departments %}
+            {% set dq_list = (dept_queue_map or {}).get(dept.id, []) %}
+            <div class="col">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body p-3 d-flex flex-column">
+                        <h2 class="h6 fw-bold text-primary mb-1">{{ dept.name }}</h2>
+                        <div class="small text-muted">{{ dept.hospital.name }}</div>
+                        {% if dept.description %}<p class="small text-muted mt-2 mb-2">{{ dept.description }}</p>{% endif %}
+                        {% if dq_list %}
+                        <div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center small">
+                            <span class="badge bg-{{ dq_list[0].crowd_tone }}">{{ dq_list[0].crowd_level }} Crowd · {{ dq_list[0].waiting_count }} Waiting</span>
+                            <a href="{{ url_for('patient.live_queue', hospital_id=dept.hospital_id, department=dept.name) }}" class="text-decoration-none fw-semibold">Queue →</a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border">No published hospital departments found.</div>
+        {% endif %}
+
+    {% elif section_kind == 'timings' %}
+        {% for snap in timing_snapshots %}
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-bold text-primary">{{ snap.hospital_name }}</span>
+                <span class="small text-muted">Timezone: <strong>{{ snap.snapshot.timezone }}</strong> · Local Time: <strong>{{ snap.snapshot.local_time_str }}</strong> ({{ snap.snapshot.weekday }})</span>
+            </div>
+            <div class="card-body">
+                {% if snap.snapshot.holiday %}
+                <div class="alert alert-warning py-2 small mb-3">
+                    <strong>Hospital Holiday Today:</strong> {{ snap.snapshot.holiday.title }} {% if snap.snapshot.holiday.notes %}— {{ snap.snapshot.holiday.notes }}{% endif %}
+                </div>
+                {% endif %}
+                {% if snap.snapshot.units %}
+                <h3 class="h6 fw-bold mb-3">Department &amp; Unit Operating Status Today ({{ snap.snapshot.weekday }})</h3>
+                <div class="row row-cols-1 row-cols-md-2 g-3">
+                    {% for u in snap.snapshot.units %}
+                    <div class="col">
+                        <div class="card border bg-light h-100">
+                            <div class="card-body p-3 d-flex flex-column">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <div>
+                                        <h4 class="h6 fw-bold text-primary mb-0">{{ u.unit_name }}</h4>
+                                        <small class="text-muted">{{ u.service_unit_type }}</small>
+                                    </div>
+                                    <span class="badge bg-{{ u.status_tone }} flex-shrink-0">{{ u.status_label }}</span>
+                                </div>
+                                <div class="small text-dark mb-1">
+                                    <strong>Today's Hours:</strong> {{ u.opens_at }} – {{ u.closes_at }}
+                                </div>
+                                <div class="small text-muted mb-2">
+                                    {{ u.status_note }} · <strong>Next Open:</strong> {{ u.next_period }}
+                                </div>
+                                <details class="mt-auto pt-2 border-top small">
+                                    <summary class="fw-semibold text-primary" style="cursor: pointer;">View Full Weekly Schedule (Mon–Sun)</summary>
+                                    <div class="mt-2 table-responsive">
+                                        <table class="table table-sm table-borderless mb-0 small bg-white rounded">
+                                            <tbody>
+                                                {% for day_row in u.weekly_schedule %}
+                                                <tr class="{% if day_row.day_name == snap.snapshot.weekday %}table-primary fw-bold{% endif %}">
+                                                    <td class="ps-2">{{ day_row.day_name }}</td>
+                                                    <td class="text-end pe-2 {% if day_row.is_closed %}text-muted{% endif %}">{{ day_row.hours }}</td>
+                                                </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="alert alert-light border mb-0">No operating schedules configured yet. Services are not assumed 24/7.</div>
+                {% endif %}
+                {% if snap.snapshot.upcoming_holidays %}
+                <div class="mt-3 small text-muted">
+                    <strong>Upcoming Holidays:</strong>
+                    {% for h in snap.snapshot.upcoming_holidays %}
+                    <span class="badge bg-light text-dark border me-1">{{ h.holiday_date.isoformat() }}: {{ h.title }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+
+    {% elif section_kind == 'queue' %}
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3">Real-Time Hospital Queue Overview</h2>
+                <div class="row g-3">
+                    {% for h in overview.hospitals %}
+                    <div class="col-md-6">
+                        <div class="p-3 border rounded bg-light">
+                            <div class="fw-bold text-primary">{{ h.name }}</div>
+                            <div class="small text-muted mt-1">Patients Waiting: <strong>{{ h.queue_waiting }}</strong> · Currently Being Served: <strong>{{ h.queue_serving }}</strong></div>
+                            <div class="small text-muted mt-1">{{ "Insufficient Historical Data for Crowd Estimate" if (h.queue_waiting == 0 and h.queue_serving == 0) else "Live status from issued tickets" }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+    {% elif section_kind == 'compare' %}
+        {% if overview.hospitals|length < 2 %}
+        <div class="alert alert-info">
+            <i class="bi bi-bar-chart me-2"></i>
+            At least two published hospitals are needed for side-by-side comparison. Currently <strong>{{ overview.hospitals|length }}</strong> hospital profile is published (competitors are never fabricated).
+        </div>
+        {% endif %}
+        <div class="table-responsive card shadow-sm border-0 p-3">
+            <table class="table table-striped align-middle mb-0">
+                <thead class="table-primary">
+                    <tr><th>Hospital</th><th>Departments</th><th>Doctors</th><th>Services</th><th>Public Equipment</th><th>Waiting</th><th>Reviews</th></tr>
+                </thead>
+                <tbody>
+                    {% for h in overview.hospitals %}
+                    <tr>
+                        <td class="fw-bold">{{ h.name }} {% if h.is_demo %}<span class="badge bg-warning text-dark">DEMO</span>{% endif %}</td>
+                        <td>{{ h.departments_count }}</td>
+                        <td>{{ h.doctors_count }}</td>
+                        <td>{{ h.services_count }}</td>
+                        <td>{{ h.public_equipment_count }}</td>
+                        <td>{{ h.queue_waiting }}</td>
+                        <td>{{ (h.avg_rating ~ " / 5 (" ~ h.review_count ~ ")") if h.avg_rating else "No reviews yet" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    {% elif section_kind == 'feedback' %}
+        {% if reviews %}
+        <div class="row g-3">
+            {% for fb in reviews %}
+            <div class="col-md-6">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between mb-1">
+                            <strong>Overall: {{ fb.overall_rating }} / 5</strong>
+                            {% if fb.is_verified_visit %}<span class="badge bg-success">Verified Visit</span>{% endif %}
+                        </div>
+                        <p class="small text-muted mb-0">{{ fb.comment or "Structured rating submitted without written comment." }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border">No published patient feedback has been recorded yet.</div>
+        {% endif %}
+    {% endif %}
+
+    {% if pagination is defined and pagination.pages > 1 %}
+    {% set base_args = request.args.to_dict(flat=False) %}
+    {% set _ = base_args.pop('page', None) %}
+    <nav class="mt-4 d-flex justify-content-between align-items-center flex-wrap gap-2" aria-label="Directory Pagination">
+        <small class="text-muted">Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} items)</small>
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for(request.endpoint, page=pagination.prev_num, **base_args) if pagination.has_prev else '#' }}">Previous</a>
+            </li>
+            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for(request.endpoint, page=pagination.next_num, **base_args) if pagination.has_next else '#' }}">Next</a>
+            </li>
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

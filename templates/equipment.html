@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}MedTrack | Add Equipment{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card form-card shadow">
+        <div class="card-body p-5">
+            <div class="text-center mb-4">
+                <h1 class="page-title">➕ Add Equipment</h1>
+                <p class="text-muted">Add a new hospital asset to MedTrack</p>
+            </div>
+
+            {% if error %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('equipment') }}" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="equipment_id">Equipment ID *</label>
+                        <input id="equipment_id" type="text" name="equipment_id" class="form-control"
+                               placeholder="Example: EQ-105" value="{{ form_data.get('equipment_id', '') }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="equipment_name">Equipment Name *</label>
+                        <input id="equipment_name" type="text" name="equipment_name" class="form-control"
+                               placeholder="Example: Patient Monitor" value="{{ form_data.get('equipment_name', '') }}" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="category_id">Category</label>
+                        <select id="category_id" name="category_id" class="form-select">
+                            <option value="">Select Category</option>
+                            {% for cat in categories|default([]) %}
+                            <option value="{{ cat.id }}" {% if form_data.get('category_id')|string == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="department">Department *</label>
+                        <select id="department" name="department" class="form-select" required>
+                            <option value="">Select Department</option>
+                            {% for dept in available_departments|default(DEPARTMENTS) %}
+                            <option value="{{ dept }}" {% if form_data.get('department') == dept %}selected{% endif %}>{{ dept }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="location_id">Location</label>
+                        <select id="location_id" name="location_id" class="form-select">
+                            <option value="">Unassigned</option>
+                            {% for loc in locations|default([]) %}
+                            <option value="{{ loc.id }}" {% if form_data.get('location_id')|string == loc.id|string %}selected{% endif %}>{{ loc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="manufacturer">Manufacturer</label>
+                        <input id="manufacturer" type="text" name="manufacturer" class="form-control"
+                               value="{{ form_data.get('manufacturer', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="model_number">Model Number</label>
+                        <input id="model_number" type="text" name="model_number" class="form-control"
+                               value="{{ form_data.get('model_number', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="serial_number">Serial Number</label>
+                        <input id="serial_number" type="text" name="serial_number" class="form-control"
+                               placeholder="Unique serial number" value="{{ form_data.get('serial_number', '') }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="supplier">Supplier / Vendor</label>
+                        <input id="supplier" type="text" name="supplier" list="vendorOptions" class="form-control"
+                               placeholder="Type or choose supplier" value="{{ form_data.get('supplier', '') }}">
+                        <datalist id="vendorOptions">
+                            {% for v in vendors|default([]) %}
+                            <option value="{{ v.name }}"></option>
+                            {% endfor %}
+                        </datalist>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="purchase_date">Purchase Date</label>
+                        <input id="purchase_date" type="date" name="purchase_date" class="form-control"
+                               value="{{ form_data.get('purchase_date', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="purchase_cost">Purchase Cost</label>
+                        <input id="purchase_cost" type="number" step="0.01" min="0" name="purchase_cost" class="form-control"
+                               placeholder="0.00" value="{{ form_data.get('purchase_cost', '') }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="warranty_start_date">Warranty Start Date</label>
+                        <input id="warranty_start_date" type="date" name="warranty_start_date" class="form-control"
+                               value="{{ form_data.get('warranty_start_date', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="warranty_expiry_date">Warranty Expiry Date</label>
+                        <input id="warranty_expiry_date" type="date" name="warranty_expiry_date" class="form-control"
+                               value="{{ form_data.get('warranty_expiry_date', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="installation_date">Installation Date</label>
+                        <input id="installation_date" type="date" name="installation_date" class="form-control"
+                               value="{{ form_data.get('installation_date', '') }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="condition">Equipment Condition</label>
+                        <select id="condition" name="condition" class="form-select">
+                            {% for cond in CONDITIONS %}
+                            <option value="{{ cond }}" {% if (form_data.get('condition') or 'Good') == cond %}selected{% endif %}>{{ cond }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="status">Operational Status *</label>
+                        <select id="status" name="status" class="form-select" required>
+                            <option value="">Select Status</option>
+                            {% for st in STATUSES %}
+                            <option value="{{ st }}" {% if form_data.get('status') == st %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="maintenance_frequency">Maintenance Frequency</label>
+                        <select id="maintenance_frequency" name="maintenance_frequency" class="form-select">
+                            <option value="">Select Frequency</option>
+                            {% for freq_label, _days in MAINTENANCE_FREQUENCIES %}
+                            <option value="{{ freq_label }}" {% if form_data.get('maintenance_frequency') == freq_label %}selected{% endif %}>{{ freq_label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="last_maintenance_date">Last Maintenance Date</label>
+                        <input id="last_maintenance_date" type="date" name="last_maintenance_date" class="form-control"
+                               value="{{ form_data.get('last_maintenance_date', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="maintenance_date">Next Maintenance Date</label>
+                        <input id="maintenance_date" type="date" name="maintenance_date" class="form-control"
+                               value="{{ form_data.get('maintenance_date', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="equipment_image">Equipment Image</label>
+                        <input id="equipment_image" type="file" name="equipment_image" class="form-control" accept="image/*">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="calibration_frequency">Calibration Frequency</label>
+                        <select id="calibration_frequency" name="calibration_frequency" class="form-select">
+                            <option value="">Not Scheduled</option>
+                            {% for freq_label, _days in MAINTENANCE_FREQUENCIES %}
+                            <option value="{{ freq_label }}" {% if form_data.get('calibration_frequency') == freq_label %}selected{% endif %}>{{ freq_label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="next_calibration_date">Next Calibration Date</label>
+                        <input id="next_calibration_date" type="date" name="next_calibration_date" class="form-control"
+                               value="{{ form_data.get('next_calibration_date', '') }}">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="is_safety_critical" value="1" id="is_safety_critical"
+                                   {% if form_data.get('is_safety_critical') %}checked{% endif %}>
+                            <label class="form-check-label fw-semibold text-danger" for="is_safety_critical">
+                                ⚠️ Safety-Critical Equipment (Requires post-maintenance inspection approval)
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-semibold" for="description">Description</label>
+                        <textarea id="description" name="description" class="form-control" rows="2"
+                                  placeholder="Asset specifications or clinical use">{{ form_data.get('description', '') }}</textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-semibold" for="maintenance_notes">Maintenance Notes</label>
+                        <textarea id="maintenance_notes" name="maintenance_notes" class="form-control" rows="2"
+                                  placeholder="Enter maintenance details or notes">{{ form_data.get('maintenance_notes', '') }}</textarea>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between mt-4">
+                    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Cancel</a>
+                    <button type="submit" class="btn btn-primary">➕ Add Equipment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

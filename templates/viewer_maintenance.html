@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Maintenance History (Read-Only) | MedTrack{% endblock %}
+
+{% block content %}
+<div class="py-2">
+    <div class="card shadow-sm border-0 mb-4 border-start border-4 border-primary">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <h1 class="h4 text-primary fw-bold mb-1">
+                    <i class="bi bi-wrench-adjustable me-2"></i>Full Maintenance History
+                </h1>
+                <p class="text-muted mb-0 small">
+                    {{ hospital.name }} ({{ hospital.code }}) · Search, filter, and audit all authorized equipment service records.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 no-print">
+                <a href="{{ url_for('view_report', report_type='maintenance_history', department=selected_department|default(''), date_from=date_from|default(''), date_to=date_to|default('')) }}"
+                   class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-file-earmark-bar-graph me-1"></i>Maintenance Report
+                </a>
+                <a href="{{ url_for('export_report', report_type='maintenance_history', fmt='pdf', department=selected_department|default(''), date_from=date_from|default(''), date_to=date_to|default('')) }}"
+                   class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-file-earmark-pdf me-1"></i>Export PDF
+                </a>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filters -->
+    <div class="card shadow-sm border-0 mb-4 no-print">
+                <div class="card-body">
+                    <form method="GET" action="{{ url_for('viewer_maintenance') }}" class="row g-2 align-items-end">
+                        <div class="col-12 col-xl-4 col-md-6">
+                            <label class="form-label small fw-semibold mb-1" for="maintSearch">Search</label>
+                            <input type="text" id="maintSearch" name="q" value="{{ search_query|default('') }}"
+                                   class="form-control form-control-sm" placeholder="Asset ID, name, notes, parts...">
+                        </div>
+                        <div class="col-6 col-xl-2 col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="maintDept">Department</label>
+                            <select id="maintDept" name="department" class="form-select form-select-sm">
+                                <option value="">All Authorized</option>
+                                {% for dept in filter_departments %}
+                                <option value="{{ dept }}" {% if selected_department == dept %}selected{% endif %}>{{ dept }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-xl-3 col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="maintCat">Category</label>
+                            <select id="maintCat" name="category" class="form-select form-select-sm">
+                                <option value="">All Categories</option>
+                                {% for cat in categories %}
+                                <option value="{{ cat.id }}" {% if selected_category|string == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-xl-3 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="maintType">Service Type</label>
+                            <select id="maintType" name="type" class="form-select form-select-sm">
+                                <option value="">All Types</option>
+                                {% for mt in maintenance_types %}
+                                <option value="{{ mt }}" {% if selected_type == mt %}selected{% endif %}>{{ mt }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-xl-3 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="maintFrom">From</label>
+                            <input type="date" id="maintFrom" name="date_from" value="{{ date_from|default('') }}" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-6 col-xl-3 col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="maintTo">To</label>
+                            <input type="date" id="maintTo" name="date_to" value="{{ date_to|default('') }}" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-6 col-xl-auto d-flex gap-2">
+                            <button type="submit" class="btn btn-primary btn-sm px-3">Filter</button>
+                            <a href="{{ url_for('viewer_maintenance') }}" class="btn btn-outline-secondary btn-sm" title="Reset filters" aria-label="Reset filters">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Maintenance Table -->
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <span class="small text-muted">
+                            Total matching maintenance records: <strong>{{ pagination.total }}</strong>
+                        </span>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                            Page {{ pagination.page }} of {{ pagination.pages if pagination.pages else 1 }}
+                        </span>
+                    </div>
+
+                    {% if records %}
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover align-middle mb-0">
+                            <thead class="table-primary">
+                                <tr>
+                                    <th class="text-nowrap">Date</th>
+                                    <th class="text-nowrap">Asset ID</th>
+                                    <th>Equipment</th>
+                                    <th>Department</th>
+                                    <th class="text-nowrap">Type</th>
+                                    <th>Service Description</th>
+                                    <th class="text-nowrap">Outcome</th>
+                                    <th>Spare Parts</th>
+                                    <th class="text-nowrap">Technician</th>
+                                    <th class="text-nowrap text-end">Cost</th>
+                                    <th class="text-nowrap text-end no-print">Asset</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for rec in records %}
+                                {% set svc_desc, svc_outcome = split_service_outcome(rec.maintenance_notes) %}
+                                {% set mt = rec.maintenance_type or 'Preventive' %}
+                                {% set mt_badge = 'bg-primary-subtle text-primary border border-primary-subtle' if mt == 'Preventive' else ('bg-warning text-dark' if mt == 'Corrective' else ('bg-info text-dark' if mt == 'Inspection' else 'bg-success-subtle text-success border border-success-subtle')) %}
+                                <tr>
+                                    <td class="fw-semibold text-nowrap">{{ rec.maintenance_date_str }}</td>
+                                    <td class="text-nowrap fw-semibold">
+                                        {% if rec.equipment %}
+                                        <a href="{{ url_for('equipment_details', equipment_id=rec.equipment.equipment_code) }}" class="text-decoration-none">
+                                            {{ rec.equipment.equipment_code }}
+                                        </a>
+                                        {% else %}—{% endif %}
+                                    </td>
+                                    <td>{{ rec.equipment.name if rec.equipment else "—" }}</td>
+                                    <td>{{ rec.equipment.department_name if rec.equipment else "—" }}</td>
+                                    <td class="text-nowrap"><span class="badge {{ mt_badge }}">{{ mt }}</span></td>
+                                    <td class="small">{{ svc_desc }}</td>
+                                    <td class="text-nowrap">
+                                        {% if svc_outcome %}
+                                        <span class="badge bg-{{ 'success' if 'Pass' in svc_outcome or 'Oper' in svc_outcome else ('warning text-dark' if 'Hold' in svc_outcome or 'Pend' in svc_outcome else 'secondary') }}">{{ svc_outcome }}</span>
+                                        {% else %}
+                                        <span class="text-muted small">—</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="small text-muted">{{ rec.spare_parts_used or "—" }}</td>
+                                    <td class="text-nowrap small">{{ rec.performed_by_user.username if rec.performed_by_user else "—" }}</td>
+                                    <td class="text-nowrap text-end">{{ "$%.2f"|format(rec.cost) if rec.cost is not none else "—" }}</td>
+                                    <td class="text-nowrap text-end no-print">
+                                        {% if rec.equipment %}
+                                        <a href="{{ url_for('equipment_details', equipment_id=rec.equipment.equipment_code) }}"
+                                           class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-eye me-1"></i>Details
+                                        </a>
+                                        {% else %}—{% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {{ render_pagination(pagination, 'viewer_maintenance', 'page', {'q': search_query|default(''), 'department': selected_department|default(''), 'category': selected_category|default(''), 'type': selected_type|default(''), 'date_from': date_from|default(''), 'date_to': date_to|default('')}) }}
+                    {% else %}
+                    <div class="alert alert-info mb-0">
+                        <i class="bi bi-info-circle me-1"></i>No maintenance history records matched your filters.
+                        <a href="{{ url_for('viewer_maintenance') }}" class="alert-link ms-1">Reset filters</a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+</div>
+{% endblock %}

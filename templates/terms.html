@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Terms of Use | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="card shadow-sm border-0 mx-auto" style="max-width: 860px;">
+        <div class="card-body p-4 p-md-5">
+            <div class="d-flex align-items-center gap-2 text-primary mb-2">
+                <i class="bi bi-file-earmark-check-fill fs-4"></i>
+                <span class="text-uppercase fw-semibold small">Authorized Use Policy</span>
+            </div>
+            <h1 class="h2 fw-bold mb-3">MedTrack Terms of Use</h1>
+            <p class="text-muted">
+                Access to MedTrack modules is restricted to authorized hospital personnel, biomedical engineering staff, technicians,
+                department heads, and designated audit viewers operating within assigned institutional scopes.
+            </p>
+            <hr class="my-4">
+
+            <h2 class="h5 fw-bold text-primary">1. Role-Scoped Access &amp; Accountability</h2>
+            <p class="text-muted small">
+                Users must operate strictly under their assigned credentials and permissions. Equipment status transitions, work order closures,
+                calibration entries, inventory movements, and safety-critical equipment approvals are logged in an immutable audit trail.
+            </p>
+
+            <h2 class="h5 fw-bold text-primary mt-4">2. Clinical Safety Inspection Responsibility</h2>
+            <p class="text-muted small">
+                MedTrack supports maintenance tracking and authorized inspection workflows; it is an administrative and biomedical asset platform
+                and does not substitute for certified clinical judgment or institutional biomedical testing procedures before patient deployment.
+            </p>
+
+            <h2 class="h5 fw-bold text-primary mt-4">3. Security &amp; Session Integrity</h2>
+            <p class="text-muted small">
+                Automated scraping, unauthorized credential sharing, cross-hospital probing, or attempts to bypass CSRF and role authorization
+                enforcements are strictly prohibited and monitored.
+            </p>
+
+            <div class="mt-4 d-flex gap-2 flex-wrap">
+                <a href="{{ url_for('home') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-house-door me-1"></i>Back to Home
+                </a>
+                <a href="{{ url_for('privacy') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-shield-lock me-1"></i>Privacy Information
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

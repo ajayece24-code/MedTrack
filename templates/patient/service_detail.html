@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block title %}{{ service.name }} | MedTrack Diagnostic Services{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-lg-5">
+    <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <a href="{{ url_for('patient.medical_tests') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to Medical Tests &amp; Services
+        </a>
+        <a href="{{ url_for('patient.live_queue', hospital_id=service.hospital_id, department=service.department.name) }}" class="btn btn-primary btn-sm fw-semibold">
+            <i class="bi bi-people-fill me-1"></i>View Department Live Queue
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4 p-lg-5">
+            <div class="row g-4 align-items-start">
+                <div class="col-md-4">
+                    <div class="border rounded-3 bg-light p-3 text-center">
+                        {% if lead_equipment %}
+                        <img src="{{ url_for('static', filename=lead_equipment.image_path) }}" alt="{{ lead_equipment.equipment_name }}"
+                             class="img-fluid rounded mb-2" style="max-height: 180px; object-fit: contain;">
+                        <div class="small text-muted">
+                            <strong>{{ lead_equipment.equipment_name }}</strong>
+                            {% if lead_equipment.is_representative_image %}
+                            <br><span class="badge bg-light text-dark border mt-1">Representative Category Image</span>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <img src="{{ url_for('static', filename='images/equipment/medical-general.svg') }}" alt="Representative Medical Service Visual"
+                             class="img-fluid rounded mb-2" style="max-height: 180px; object-fit: contain;">
+                        <div class="small text-muted">
+                            <span class="badge bg-light text-dark border">Representative Clinical Illustration</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="col-md-8">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                        <div>
+                            <div class="small text-primary fw-semibold">{{ hospital_name }} · {{ service.department.name }}</div>
+                            <h1 class="h2 fw-bold text-primary mb-1">{{ service.name }}</h1>
+                            <div class="small text-muted">Category: {{ service.category }} · Service Code: {{ service.service_code }}</div>
+                        </div>
+                        <span class="badge bg-{{ availability[2] }} fs-6">{{ availability[1] }}</span>
+                    </div>
+
+                    <p class="text-dark mt-3 mb-3">{{ service.description or "Hospital-verified clinical test or diagnostic evaluation." }}</p>
+
+                    <div class="alert alert-light border small mb-3">
+                        <strong>Current Availability Evaluation:</strong> {{ availability[3] }}
+                    </div>
+
+                    <div class="row g-3 small mb-4">
+                        <div class="col-sm-6 col-md-3">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <div class="text-muted">Operating Hours</div>
+                                <div class="fw-bold">{{ service.operating_hours_summary or "Follows hospital desk timings" }}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-3">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <div class="text-muted">Booking Requirement</div>
+                                <div class="fw-bold">{{ "Appointment Required" if service.appointment_required else "Walk-In / Direct Desk" }}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-3">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <div class="text-muted">Published Fee</div>
+                                <div class="fw-bold text-primary">
+                                    {% if service.price_published and service.published_price is not none %}
+                                        {{ currency_symbol }}{{ "%.2f"|format(service.published_price) }} ({{ currency_code }})
+                                    {% else %}
+                                        Contact Desk
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-md-3">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <div class="text-muted">Linked Queue Est. Wait</div>
+                                <div class="fw-bold">
+                                    {% if linked_queue %}
+                                        <span class="text-primary">{{ linked_queue.estimated_wait_label }}</span>
+                                        <br><span class="text-muted">({{ linked_queue.waiting_count }} waiting)</span>
+                                    {% else %}
+                                        Not linked to live queue
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if service.preparation_notes %}
+                    <div class="alert alert-info border-start border-4 border-info mb-4 small">
+                        <h2 class="h6 fw-bold mb-1"><i class="bi bi-journal-check me-1"></i>Reviewed Patient Preparation Instructions</h2>
+                        <div>{{ service.preparation_notes }}</div>
+                    </div>
+                    {% endif %}
+
+                    {% if required_equipment or supporting_equipment %}
+                    <div class="border-top pt-3 mb-4">
+                        <h2 class="h6 fw-bold mb-2">Supporting Clinical Equipment Readiness</h2>
+                        <div class="row g-2 small">
+                            {% for eq in required_equipment + supporting_equipment %}
+                            <div class="col-md-6">
+                                <div class="p-2 bg-light rounded border d-flex justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <div class="fw-semibold">{{ eq.equipment_name }}</div>
+                                        <div class="text-muted">{{ eq.manufacturer }} · {{ eq.maintenance_transparency }}</div>
+                                    </div>
+                                    <span class="badge bg-{{ eq.status_tone }}">{{ eq.status_label }}</span>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="alert alert-warning small mb-0">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        <strong>Clinical Disclaimer:</strong> Diagnostic service information is published for planning only and does not imply you require a specific test or substitute for physician evaluation. Never delay urgent medical care.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

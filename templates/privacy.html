@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Privacy Information | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="card shadow-sm border-0 mx-auto" style="max-width: 860px;">
+        <div class="card-body p-4 p-md-5">
+            <div class="d-flex align-items-center gap-2 text-primary mb-2">
+                <i class="bi bi-shield-lock-fill fs-4"></i>
+                <span class="text-uppercase fw-semibold small">Institutional Privacy Notice</span>
+            </div>
+            <h1 class="h2 fw-bold mb-3">MedTrack Privacy Information</h1>
+            <p class="text-muted">
+                MedTrack is a <strong>Hospital Asset Management System</strong> designed exclusively to track medical equipment,
+                maintenance schedules, calibration certificates, spare-part inventory, and authorized operational audit trails.
+            </p>
+            <hr class="my-4">
+
+            <h2 class="h5 fw-bold text-primary">1. No Electronic Patient Health Records</h2>
+            <p class="text-muted small">
+                MedTrack does not store, process, or transmit clinical patient records, diagnoses, laboratory results, or protected health information (PHI).
+                Submitted equipment notes and support inquiries should never include patient identifiers.
+            </p>
+
+            <h2 class="h5 fw-bold text-primary mt-4">2. Operational &amp; Audit Data Controls</h2>
+            <p class="text-muted small">
+                Access to hospital assets, vendor pricing, financial expenditure reports, and security audit logs is governed strictly by
+                server-side role-based access control (RBAC) and hospital/department authorization boundaries. Sensitive audit details and credentials
+                are redacted automatically for read-only Viewer accounts.
+            </p>
+
+            <h2 class="h5 fw-bold text-primary mt-4">3. Support Inquiry Handling</h2>
+            <p class="text-muted small">
+                Messages submitted through the Contact &amp; Support form are persisted securely in the institutional support queue for review by
+                authorized hospital administrators only.
+            </p>
+
+            <div class="mt-4 d-flex gap-2 flex-wrap">
+                <a href="{{ url_for('home') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-house-door me-1"></i>Back to Home
+                </a>
+                <a href="{{ url_for('contact') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-envelope me-1"></i>Contact &amp; Support
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

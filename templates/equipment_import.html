@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}MedTrack | Import Equipment{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card shadow border-0">
+                <div class="card-body p-4 p-md-5">
+                    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+                        <div>
+                            <h1 class="h3 text-primary fw-bold mb-1">📥 Import Equipment Assets</h1>
+                            <p class="text-muted mb-0">Bulk upload hospital equipment from CSV or Excel (.xlsx)</p>
+                        </div>
+                        <a href="{{ url_for('download_import_template') }}" class="btn btn-outline-success btn-sm">
+                            ⬇️ Download CSV Template
+                        </a>
+                    </div>
+
+                    {% if import_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        <strong>Import validation failed (no rows imported):</strong>
+                        <ul class="mb-0 mt-2">
+                            {% for err in import_errors %}
+                            <li>{{ err }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    <form method="POST" action="{{ url_for('import_equipment') }}" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold" for="import_file">Select CSV or Excel (.xlsx) File</label>
+                            <input id="import_file" type="file" name="import_file" class="form-control" accept=".csv,.xlsx" required>
+                            <div class="form-text">
+                                Required columns: <code>Equipment ID</code>, <code>Equipment Name</code>, <code>Department</code>.
+                                Optional columns: Category, Manufacturer, Model Number, Serial Number, Location, Purchase Date, Purchase Cost, Supplier, Warranty Start Date, Warranty Expiry Date, Installation Date, Equipment Condition, Operational Status, Maintenance Frequency, Last Maintenance Date, Next Maintenance Date, Description.
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between">
+                            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Back to Dashboard</a>
+                            <button type="submit" class="btn btn-primary">📤 Validate & Import</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

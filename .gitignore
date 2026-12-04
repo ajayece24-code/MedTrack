@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Local databases, backups & manifests
+medtrack.db
+medtrack.db.bak
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.dump
+*.dump.sha256
+*.dump.meta.json
+*.sql
+backups/
+
+# Runtime logs, instance state & user uploads
+instance/
+logs/
+*.log
+static/uploads/
+persistent_storage/
+public_uploads/
+private_uploads/
+
+# IDEs & OS artifacts
+.vscode/
+.idea/
+*.swp
+*.tmp
+.DS_Store
+Thumbs.db

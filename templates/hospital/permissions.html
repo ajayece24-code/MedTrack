@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}User & Department Permissions | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    {% set active_tab = 'permissions' %}
+    {% include "hospital/_nav.html" %}
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-5">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">👤 Assign Primary Department</h4>
+                    <form method="POST" action="{{ url_for('hospital_admin.assign_user_department') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="uAssignUser">User</label>
+                            <select id="uAssignUser" name="user_id" class="form-select" required>
+                                <option value="">Select User</option>
+                                {% for u in form_users %}
+                                <option value="{{ u.id }}">{{ u.username }} ({{ u.role.name }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="uAssignDept">Primary Department</label>
+                            <select id="uAssignDept" name="department_id" class="form-select">
+                                <option value="">All / Unassigned</option>
+                                {% for d in departments %}
+                                <option value="{{ d.id }}">{{ d.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Save User Department</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">🔐 Grant Department-Specific Access</h4>
+                    <form method="POST" action="{{ url_for('hospital_admin.grant_department_permission') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="permUser">User</label>
+                                <select id="permUser" name="user_id" class="form-select" required>
+                                    <option value="">Select User</option>
+                                    {% for u in form_users %}
+                                    <option value="{{ u.id }}">{{ u.username }} ({{ u.role.name }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="permDept">Department</label>
+                                <select id="permDept" name="department_id" class="form-select" required>
+                                    <option value="">Select Department</option>
+                                    {% for d in departments %}
+                                    <option value="{{ d.id }}">{{ d.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 d-flex flex-wrap gap-4">
+                                <div class="form-check">
+                                    <input id="permView" class="form-check-input" type="checkbox" name="can_view" value="1" checked>
+                                    <label class="form-check-label" for="permView">View Equipment &amp; Reports</label>
+                                </div>
+                                <div class="form-check">
+                                    <input id="permEdit" class="form-check-input" type="checkbox" name="can_edit_equipment" value="1">
+                                    <label class="form-check-label" for="permEdit">Edit Equipment</label>
+                                </div>
+                                <div class="form-check">
+                                    <input id="permMaint" class="form-check-input" type="checkbox" name="can_manage_maintenance" value="1">
+                                    <label class="form-check-label" for="permMaint">Manage Maintenance</label>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success mt-3">Grant / Update Department Access</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('hospital_admin.permissions') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-9">
+                    <label class="form-label fw-semibold" for="permSearch">🔍 Search Users</label>
+                    <input id="permSearch" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search by username or full name...">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+                    <a href="{{ url_for('hospital_admin.permissions', hospital_id=hospital.id) }}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            {% if users %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>User</th>
+                            <th>Role</th>
+                            <th>Primary Department</th>
+                            <th>Explicit Department Grants</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in users %}
+                        <tr>
+                            <td class="fw-semibold">{{ u.username }}</td>
+                            <td><span class="badge bg-info text-dark">{{ u.role.name }}</span></td>
+                            <td>{{ u.department.name if u.department else "All / Unassigned" }}</td>
+                            <td>
+                                {% if u.department_permissions %}
+                                    <div class="d-flex flex-wrap gap-2">
+                                        {% for dp in u.department_permissions %}
+                                        <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-2 p-2">
+                                            <span>
+                                                <strong>{{ dp.department.name }}</strong>:
+                                                {% if dp.can_view %}View{% endif %}
+                                                {% if dp.can_edit_equipment %} • Edit{% endif %}
+                                                {% if dp.can_manage_maintenance %} • Maint{% endif %}
+                                            </span>
+                                            <form method="POST" action="{{ url_for('hospital_admin.revoke_department_permission', perm_id=dp.id) }}" class="d-inline">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                                <button type="submit" class="btn-close" style="font-size: 0.6rem;" aria-label="Revoke permission"></button>
+                                            </form>
+                                        </span>
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <span class="text-muted small">Role defaults</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'hospital_admin.permissions', 'page', {'hospital_id': hospital.id, 'q': search_query}) }}
+            {% else %}
+            <div class="alert alert-info mb-0">No users found.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

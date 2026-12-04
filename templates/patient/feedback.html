@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Feedback &amp; Experience Reviews | MedTrack{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-lg-5">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+        <div>
+            <span class="text-uppercase fw-bold small text-primary">Public Experience &amp; Accountability</span>
+            <h1 class="h2 fw-bold text-primary mb-1">Patient Feedback &amp; Reviews</h1>
+            <p class="text-muted mb-0">
+                Read transparent hospital experience ratings across cleanliness, staff behaviour, waiting times, and equipment facilities—or share your own anonymous review.
+            </p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="#submit-feedback" class="btn btn-primary fw-semibold">
+                <i class="bi bi-pencil-square me-1"></i>Write Feedback
+            </a>
+            <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Back to Home
+            </a>
+        </div>
+    </div>
+
+    <!-- Rating Summary & Distribution -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-5">
+            <div class="card shadow-sm border-0 h-100 mt-portal-card">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-bold text-uppercase text-muted">Published Rating Summary</span>
+                            {% if summary.is_demo_ratings %}
+                            <span class="badge bg-warning text-dark">[DEMO] Synthetic Reviews</span>
+                            {% endif %}
+                        </div>
+                        {% if summary.has_reviews %}
+                        <div class="d-flex align-items-baseline gap-2 mb-1">
+                            <span class="display-4 fw-bold text-primary">{{ summary.avg_overall }}</span>
+                            <span class="h5 text-muted mb-0">/ 5.0</span>
+                        </div>
+                        <div class="small text-muted mb-3">
+                            Based on <strong>{{ summary.total_count }}</strong> published review(s)
+                            (<strong>{{ summary.verified_count }}</strong> Verified Visit · <strong>{{ summary.unverified_count }}</strong> Unverified)
+                        </div>
+                        {% else %}
+                        <div class="py-3">
+                            <div class="h4 fw-bold text-secondary mb-1">No Reviews Yet</div>
+                            <p class="small text-muted mb-0">Approved public ratings will appear once patients submit reviews for a published hospital. No placeholder or zero-star score is shown.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% if summary.has_reviews %}
+                    <div class="border-top pt-3 small">
+                        <div class="row g-2">
+                            <div class="col-6">Cleanliness: <strong>{{ summary.category_averages.cleanliness }} / 5</strong></div>
+                            <div class="col-6">Staff Behaviour: <strong>{{ summary.category_averages.staff }} / 5</strong></div>
+                            <div class="col-6">Waiting Time: <strong>{{ summary.category_averages.wait_time }} / 5</strong></div>
+                            <div class="col-6">Equipment &amp; Facilities: <strong>{{ summary.category_averages.equipment }} / 5</strong></div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow-sm border-0 h-100 mt-portal-card">
+                <div class="card-body p-4">
+                    <h2 class="h6 fw-bold text-primary mb-3">Rating Distribution</h2>
+                    {% if summary.has_reviews %}
+                        {% for row in summary.distribution %}
+                        <div class="d-flex align-items-center gap-3 mb-2 small">
+                            <span class="text-nowrap fw-semibold" style="width: 58px;">{{ row.stars }} Star{% if row.stars != 1 %}s{% endif %}</span>
+                            <div class="progress flex-grow-1" style="height: 12px;">
+                                <div class="progress-bar bg-primary" role="progressbar" style="width: {{ row.pct }}%;" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                            <span class="text-muted text-end" style="width: 68px;">{{ row.count }} ({{ row.pct }}%)</span>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="alert alert-light border mb-0 small">
+                            No published reviews yet to compute rating distribution.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters & Sorting -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-3">
+            <form method="GET" action="{{ url_for('patient.patient_feedback') }}" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="fbHosp">Hospital</label>
+                    <select id="fbHosp" name="hospital_id" class="form-select form-select-sm">
+                        <option value="">All Published Hospitals</option>
+                        {% for h in feedback_hospitals %}
+                        <option value="{{ h.id }}" {% if selected_hospital_id == h.id %}selected{% endif %}>{{ h.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="fbDept">Department</label>
+                    <select id="fbDept" name="department_id" class="form-select form-select-sm">
+                        <option value="">All Departments</option>
+                        {% for d in departments_options %}
+                        <option value="{{ d.id }}" {% if selected_department_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="fbSort">Sort By</label>
+                    <select id="fbSort" name="sort" class="form-select form-select-sm">
+                        <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest First</option>
+                        <option value="highest" {% if sort_by == 'highest' %}selected{% endif %}>Highest Rated</option>
+                        <option value="lowest" {% if sort_by == 'lowest' %}selected{% endif %}>Lowest Rated</option>
+                        <option value="verified" {% if sort_by == 'verified' %}selected{% endif %}>Verified Visits First</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <div class="form-check">
+                        <input id="fbVerOnly" name="verified_only" value="1" type="checkbox" class="form-check-input" {% if verified_only %}checked{% endif %}>
+                        <label class="form-check-label small fw-semibold" for="fbVerOnly">Verified Visits Only</label>
+                    </div>
+                </div>
+                <div class="col-md-1 d-grid">
+                    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Approved Public Reviews List -->
+    <div class="mb-5">
+        <h2 class="h5 fw-bold text-primary mb-3">Published Patient Feedback ({{ total_reviews_count|default(reviews|length) }})</h2>
+        {% if reviews %}
+        <div class="row row-cols-1 row-cols-lg-2 g-3">
+            {% for fb in reviews %}
+            {% set hosp_pub_name = fb.hospital.public_profile.public_name if (fb.hospital and fb.hospital.public_profile and fb.hospital.public_profile.public_name) else fb.hospital.name %}
+            <div class="col">
+                <div class="card shadow-sm border-0 h-100 mt-portal-card">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                            <div>
+                                <div class="fw-bold text-dark">Anonymous Patient · {{ fb.overall_rating }} / 5 ★</div>
+                                <div class="small text-muted">
+                                    {{ hosp_pub_name }}
+                                    {% if fb.department %} · {{ fb.department.name }}{% endif %}
+                                    {% if fb.medical_service %} · {{ fb.medical_service.name }}{% endif %}
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% if fb.is_verified_visit %}
+                                <span class="badge bg-success"><i class="bi bi-patch-check-fill me-1"></i>Verified Visit</span>
+                                {% else %}
+                                <span class="badge bg-secondary-subtle text-dark border">Unverified Review</span>
+                                {% endif %}
+                                {% if fb.is_demo %}
+                                <span class="badge bg-warning text-dark">DEMO</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 small text-muted mb-2">
+                            <span>Cleanliness: <strong>{{ fb.cleanliness_rating }}/5</strong></span> ·
+                            <span>Staff: <strong>{{ fb.staff_rating }}/5</strong></span> ·
+                            <span>Wait: <strong>{{ fb.wait_time_rating }}/5</strong></span> ·
+                            <span>Equipment: <strong>{{ fb.equipment_rating }}/5</strong></span>
+                        </div>
+
+                        {% if fb.comment %}
+                        <p class="small text-dark mb-3">{{ fb.comment }}</p>
+                        {% else %}
+                        <p class="small text-muted fst-italic mb-3">Structured rating submitted without written comment.</p>
+                        {% endif %}
+
+                        {% if fb.admin_response %}
+                        <div class="p-3 rounded bg-light border-start border-4 border-primary small mb-3">
+                            <div class="fw-bold text-primary mb-1"><i class="bi bi-hospital me-1"></i>Official Hospital Response</div>
+                            <div class="text-dark">{{ fb.admin_response }}</div>
+                            {% if fb.responded_at %}<div class="text-muted mt-1">{{ fb.responded_at.strftime('%Y-%m-%d') }}</div>{% endif %}
+                        </div>
+                        {% endif %}
+
+                        <div class="mt-auto pt-2 border-top small text-muted">
+                            Submitted: {{ fb.created_at.strftime('%Y-%m-%d') if fb.created_at else '' }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border">
+            <strong>No Reviews Yet:</strong> No approved reviews match your current filter.
+        </div>
+        {% endif %}
+        {% if pagination is defined and pagination.pages > 1 %}
+        {% set base_args = request.args.to_dict(flat=False) %}
+        {% set _ = base_args.pop('page', None) %}
+        <nav class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2" aria-label="Feedback Pagination">
+            <small class="text-muted">Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} reviews)</small>
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for(request.endpoint, page=pagination.prev_num, **base_args) if pagination.has_prev else '#' }}">Previous</a>
+                </li>
+                <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for(request.endpoint, page=pagination.next_num, **base_args) if pagination.has_next else '#' }}">Next</a>
+                </li>
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+
+    <!-- Anonymous / Verified Feedback Submission Form -->
+    <div id="submit-feedback" class="card shadow-sm border-0">
+        <div class="card-header bg-white border-0 pt-4 pb-2">
+            <h2 class="h4 fw-bold text-primary mb-1"><i class="bi bi-chat-heart me-2"></i>Submit Anonymous Hospital Experience Feedback</h2>
+            <p class="text-muted small mb-0">
+                Your identity is displayed anonymously. Do not enter personal phone numbers, email addresses, medical diagnoses, or prescriptions.
+            </p>
+        </div>
+        <div class="card-body p-4">
+            {% if feedback_hospitals %}
+            <form method="POST" action="{{ url_for('patient.patient_feedback') }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="subHosp">Hospital *</label>
+                    <select id="subHosp" name="hospital_id" class="form-select" required>
+                        {% for h in feedback_hospitals %}
+                        <option value="{{ h.id }}" {% if selected_hospital_id == h.id %}selected{% endif %}>{{ h.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="subDept">Department Visited (Optional)</label>
+                    <select id="subDept" name="department_id" class="form-select">
+                        <option value="">General / Not Specified</option>
+                        {% for d in departments_options %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="subSvc">Test or Service (Optional)</label>
+                    <select id="subSvc" name="medical_service_id" class="form-select">
+                        <option value="">General Visit / Not Specified</option>
+                        {% for s in services_options %}
+                        <option value="{{ s.id }}">{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                {% for field_id, field_name, field_label in [
+                    ('rClean', 'cleanliness_rating', 'Hospital Cleanliness (1–5) *'),
+                    ('rStaff', 'staff_rating', 'Staff Behaviour (1–5) *'),
+                    ('rWait', 'wait_time_rating', 'Waiting-Time Experience (1–5) *'),
+                    ('rEquip', 'equipment_rating', 'Equipment & Facilities (1–5) *'),
+                    ('rOverall', 'overall_rating', 'Overall Experience (1–5) *')
+                ] %}
+                <div class="col-6 col-md-4 col-lg">
+                    <label class="form-label small fw-semibold" for="{{ field_id }}">{{ field_label }}</label>
+                    <select id="{{ field_id }}" name="{{ field_name }}" class="form-select" required>
+                        <option value="5">5 — Excellent</option>
+                        <option value="4">4 — Good</option>
+                        <option value="3">3 — Satisfactory</option>
+                        <option value="2">2 — Needs Improvement</option>
+                        <option value="1">1 — Poor</option>
+                    </select>
+                </div>
+                {% endfor %}
+
+                <div class="col-12">
+                    <label class="form-label small fw-semibold" for="fbComment">Written Feedback (Optional, Privacy-Screened)</label>
+                    <textarea id="fbComment" name="comment" class="form-control" rows="3" maxlength="1500"
+                              placeholder="Share factual observations about hygiene, queue handling, clarity of instructions, or waiting facilities—without diagnoses or contact details."></textarea>
+                </div>
+
+                <div class="col-12">
+                    <div class="p-3 bg-light rounded border">
+                        <div class="fw-semibold small text-primary mb-1"><i class="bi bi-patch-check me-1"></i>Optional: Verify Completed Hospital Visit</div>
+                        <p class="small text-muted mb-2">
+                            If you completed a hospital visit using a live queue ticket, enter your Token Number and Private Access Code to earn a <strong>Verified Visit</strong> badge (codes are never displayed publicly; only one verified review is permitted per visit).
+                        </p>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1" for="fbToken">Queue Token Number (Optional)</label>
+                                <input id="fbToken" name="token_number" type="text" class="form-control form-control-sm" placeholder="e.g. OPD-012">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1" for="fbCode">Private Access Code (Optional)</label>
+                                <input id="fbCode" name="access_code" type="text" class="form-control form-control-sm" placeholder="6-character code">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary btn-lg px-4 fw-semibold">
+                        <i class="bi bi-send me-1"></i>Submit Anonymous Review
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            <div class="alert alert-light border mb-0">No published hospitals are currently accepting public feedback.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

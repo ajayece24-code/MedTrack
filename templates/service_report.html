@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Service Report {{ wo.work_order_number }} | MedTrack{% endblock %}
+
+{% block nav_actions %}
+    <a href="{{ url_for('maintenance.work_order_detail', wo_id=wo.id) }}" class="btn btn-light">← Work Order</a>
+    <a href="{{ url_for('maintenance.work_order_service_report_pdf', wo_id=wo.id) }}" class="btn btn-success">⬇️ Download PDF</a>
+    <button type="button" data-print-action="1" class="btn btn-warning">🖨️ Print</button>
+{% endblock %}
+
+{% block content %}
+<div class="report-container">
+    <div class="report-card">
+        <div class="report-header">
+            <h1 class="report-title">MedTrack Service Report</h1>
+            <h3>Work Order {{ wo.work_order_number }}</h3>
+            <p class="text-muted mb-0">Generated on: {{ generated_at }}</p>
+        </div>
+
+        <table class="table table-bordered mt-4">
+            <tbody>
+                <tr><th style="width:28%">Equipment ID / Name</th><td>{{ equipment.equipment_code }} — {{ equipment.name }}</td></tr>
+                <tr><th>Department / Location</th><td>{{ equipment.department_name }} / {{ equipment.location.name if equipment.location else 'Unassigned' }}</td></tr>
+                <tr><th>Serial / Model #</th><td>{{ equipment.serial_number or '—' }} / {{ equipment.model_number or '—' }}</td></tr>
+                <tr><th>Safety-Critical Asset</th><td>{{ 'Yes' if equipment.is_safety_critical else 'No' }} (Inspection Status: {{ wo.inspection_status or equipment.safety_inspection_status or 'N/A' }})</td></tr>
+                <tr><th>Maintenance Type</th><td>{{ wo.maintenance_type }}</td></tr>
+                <tr><th>Title</th><td>{{ wo.title }}</td></tr>
+                <tr><th>Priority / Status</th><td>{{ wo.priority }} / {{ wo.status }}</td></tr>
+                <tr><th>Assigned Technician</th><td>{{ wo.assigned_to_user.username if wo.assigned_to_user else 'Unassigned' }}</td></tr>
+                <tr><th>Start / Completion Dates</th><td>{{ wo.start_date.isoformat() if wo.start_date else '—' }} → {{ wo.completion_date.isoformat() if wo.completion_date else '—' }}</td></tr>
+                <tr><th>Service Cost</th><td>{{ "$%.2f"|format(wo.service_cost) if wo.service_cost is not none else '—' }}</td></tr>
+                <tr><th>Next Maintenance Due</th><td>{{ equipment.maintenance_date_str or 'Not scheduled' }}</td></tr>
+                <tr><th>Closed By</th><td>{{ wo.closed_by_user.username if wo.closed_by_user else '—' }}</td></tr>
+                <tr><th>Service Description</th><td>{{ wo.service_description or wo.description or '—' }}</td></tr>
+                <tr><th>Spare Parts Used</th><td>{{ wo.spare_parts_used or '—' }}</td></tr>
+                <tr><th>Inspection Approval Notes</th><td>{{ wo.inspection_notes or '—' }}</td></tr>
+            </tbody>
+        </table>
+
+        <h5 class="fw-bold mt-4">Attached Maintenance Documents</h5>
+        {% if wo.documents %}
+        <ul>
+            {% for d in wo.documents %}
+            <li>{{ d.file_name }} {% if d.notes %}— {{ d.notes }}{% endif %}</li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted mb-0">No attached documents.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

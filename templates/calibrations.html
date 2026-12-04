@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+
+{% block title %}Calibration Management | MedTrack{% endblock %}
+
+{% block content %}
+{% set display_alerts = filtered_calibration_alerts if filtered_calibration_alerts is defined else calibration_alerts %}
+{% set win_days = cal_summary.window_days if cal_summary is defined else 30 %}
+<div class="{{ 'py-2' if current_role_name == 'Viewer' else 'container py-5' }}">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="{{ 'h4' if current_role_name == 'Viewer' else '' }} text-primary fw-bold mb-1">
+                <i class="bi bi-rulers me-2"></i>Calibration Management
+            </h1>
+            <p class="text-muted mb-0 small">
+                Calibration schedules, certificates, results, technician tracking, and overdue alerts ({{ win_days }}-day alert window).
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('work_orders') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-clipboard2-pulse me-1"></i>Work Orders
+            </a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Dashboard
+            </a>
+        </div>
+    </div>
+
+    {% if cal_summary is defined %}
+    <div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
+        <div class="col">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="small text-muted fw-semibold">Tracked Assets</div>
+                <div class="h3 fw-bold text-primary mb-0">{{ tracked_cal_count }}</div>
+                <small class="text-muted">Active with due date</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="small text-muted fw-semibold">Overdue</div>
+                <div class="h3 fw-bold text-danger mb-0">{{ cal_summary.overdue_count }}</div>
+                <small class="text-muted">Past calibration due date</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="small text-muted fw-semibold">Upcoming ({{ win_days }}d)</div>
+                <div class="h3 fw-bold text-warning mb-0">{{ cal_summary.upcoming_count }}</div>
+                <small class="text-muted">Today + next {{ win_days }} days</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card shadow-sm border-0 text-center p-3 h-100">
+                <div class="small text-muted fw-semibold">Compliant (&gt;{{ win_days }}d)</div>
+                <div class="h3 fw-bold text-success mb-0">{{ compliant_cal_count }}</div>
+                <small class="text-muted">Beyond {{ win_days }}-day window</small>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Overdue & Upcoming Calibration Alerts -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h2 class="h5 fw-bold mb-0"><i class="bi bi-bell-fill text-danger me-2"></i>Calibration Due &amp; Overdue Alerts</h2>
+                    <small class="text-muted">Showing overdue items plus calibrations due within the next {{ win_days }} days (matches Dashboard total: {{ calibration_alerts|length }}).</small>
+                </div>
+                <span class="badge bg-danger px-3 py-2">{{ display_alerts|length }} Shown / {{ calibration_alerts|length }} Total Alert(s)</span>
+            </div>
+
+            <form method="GET" action="{{ url_for('maintenance.calibrations') }}" class="row g-2 align-items-end mb-3 no-print">
+                <div class="col-md-5">
+                    <input type="text" name="q" value="{{ cal_search|default('') }}" class="form-control form-control-sm"
+                           placeholder="Filter by Asset ID, name, department, certificate, technician...">
+                </div>
+                <div class="col-md-4">
+                    <div class="btn-group btn-group-sm w-100" role="group" aria-label="Filter calibration alerts">
+                        <a href="{{ url_for('maintenance.calibrations', q=cal_search|default(''), alert_filter='all') }}"
+                           class="btn btn-{{ 'primary' if alert_filter|default('all') == 'all' else 'outline-primary' }}">All ({{ calibration_alerts|length }})</a>
+                        <a href="{{ url_for('maintenance.calibrations', q=cal_search|default(''), alert_filter='overdue') }}"
+                           class="btn btn-{{ 'danger' if alert_filter == 'overdue' else 'outline-danger' }}">Overdue ({{ cal_summary.overdue_count if cal_summary is defined else 0 }})</a>
+                        <a href="{{ url_for('maintenance.calibrations', q=cal_search|default(''), alert_filter='upcoming') }}"
+                           class="btn btn-{{ 'warning text-dark' if alert_filter == 'upcoming' else 'outline-warning text-dark' }}">Upcoming ({{ cal_summary.upcoming_count if cal_summary is defined else 0 }})</a>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button>
+                    <a href="{{ url_for('maintenance.calibrations') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                </div>
+            </form>
+
+            {% if display_alerts %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Asset ID</th>
+                            <th>Equipment</th>
+                            <th>Department</th>
+                            <th>Due Date</th>
+                            <th>Urgency</th>
+                            <th>Status Note</th>
+                            <th class="text-end no-print">Asset</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for al in display_alerts %}
+                        <tr class="{{ 'table-danger' if al.type == 'overdue' else ('table-warning' if al.type == 'today' else '') }}">
+                            <td class="fw-semibold text-nowrap">{{ al.equipment_id }}</td>
+                            <td>{{ al.equipment_name }}</td>
+                            <td class="text-nowrap">{{ al.department }}</td>
+                            <td class="text-nowrap">{{ al.calibration_date }}</td>
+                            <td class="text-nowrap">
+                                <span class="badge bg-{{ 'danger' if al.type in ['overdue', 'today'] else 'warning text-dark' }}">
+                                    {{ 'Overdue' if al.type == 'overdue' else ('Due Today' if al.type == 'today' else 'Upcoming') }}
+                                </span>
+                            </td>
+                            <td class="small">{{ al.message }}</td>
+                            <td class="text-end text-nowrap no-print">
+                                <a href="{{ url_for('equipment_details', equipment_id=al.equipment_id) }}" class="btn btn-sm btn-outline-primary">View Asset</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-success mb-0">No calibration alerts match the selected filter within the {{ win_days }}-day window.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if can_manage_calibration %}
+    <div class="row g-4 mb-5">
+        <div class="col-lg-5">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">📅 Set Calibration Schedule</h4>
+                    <form method="POST" action="{{ url_for('maintenance.schedule_calibration') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="sched_eq">Equipment *</label>
+                            <select id="sched_eq" name="equipment_code" class="form-select" required>
+                                <option value="">Select Equipment</option>
+                                {% for eq in equipment_options %}
+                                <option value="{{ eq.equipment_code }}">{{ eq.equipment_code }} — {{ eq.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" for="cal_freq">Frequency</label>
+                                <select id="cal_freq" name="calibration_frequency" class="form-select">
+                                    <option value="">Optional</option>
+                                    {% for freq_label, _days in MAINTENANCE_FREQUENCIES %}
+                                    <option value="{{ freq_label }}">{{ freq_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" for="next_cal_date">Due Date *</label>
+                                <input id="next_cal_date" type="date" name="next_calibration_date" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="sched_tech">Assigned Calibrator / Vendor</label>
+                            <input id="sched_tech" type="text" name="technician_name" class="form-control" placeholder="Technician or metrology lab">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="sched_notes">Schedule Notes</label>
+                            <input id="sched_notes" type="text" name="notes" class="form-control">
+                        </div>
+                        <button type="submit" class="btn btn-primary">📆 Save Calibration Schedule</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">📜 Record Calibration &amp; Certificate</h4>
+                    <form method="POST" action="{{ url_for('maintenance.record_calibration') }}" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="rec_eq">Equipment *</label>
+                                <select id="rec_eq" name="equipment_code" class="form-select" required>
+                                    <option value="">Select Equipment</option>
+                                    {% for eq in equipment_options %}
+                                    <option value="{{ eq.equipment_code }}">{{ eq.equipment_code }} — {{ eq.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold" for="rec_date">Calibration Date *</label>
+                                <input id="rec_date" type="date" name="calibration_date" class="form-control" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold" for="rec_next">Next Due Date</label>
+                                <input id="rec_next" type="date" name="next_due_date" class="form-control">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="rec_cert">Certificate #</label>
+                                <input id="rec_cert" type="text" name="certificate_number" class="form-control" placeholder="CERT-...">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="rec_result">Result *</label>
+                                <select id="rec_result" name="result" class="form-select" required>
+                                    {% for res in CALIBRATION_RESULTS %}
+                                    <option value="{{ res }}">{{ res }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="rec_tech_name">Technician Name</label>
+                                <input id="rec_tech_name" type="text" name="technician_name" class="form-control" placeholder="Engineer / vendor name">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="rec_cert_file">Certificate Document (PDF/Image)</label>
+                                <input id="rec_cert_file" type="file" name="certificate_file" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold" for="rec_notes">Calibration Notes</label>
+                                <input id="rec_notes" type="text" name="notes" class="form-control" placeholder="Tolerance readings, remarks">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success mt-3">✅ Save Calibration Record</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Calibration Records Table -->
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">📋 Calibration Schedules &amp; Certificates</h4>
+            {% if calibration_records %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Equipment</th>
+                            <th>Status</th>
+                            <th>Calibration Date</th>
+                            <th>Next Due</th>
+                            <th>Certificate #</th>
+                            <th>Result</th>
+                            <th>Technician</th>
+                            <th>Certificate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cal in calibration_records %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('equipment_details', equipment_id=cal.equipment.equipment_code) }}">
+                                    {{ cal.equipment.equipment_code }} — {{ cal.equipment.name }}
+                                </a>
+                            </td>
+                            <td><span class="badge bg-{{ 'secondary' if cal.status == 'Scheduled' else 'primary' }}">{{ cal.status or 'Completed' }}</span></td>
+                            <td>{{ cal.calibration_date.isoformat() }}</td>
+                            <td>{{ cal.next_due_date.isoformat() if cal.next_due_date else '—' }}</td>
+                            <td>{{ cal.certificate_number or '—' }}</td>
+                            <td>
+                                <span class="badge bg-{{ 'success' if cal.result == 'Pass' else ('danger' if cal.result == 'Fail' else 'warning text-dark') }}">
+                                    {{ cal.result }}
+                                </span>
+                            </td>
+                            <td>{{ cal.technician_name or (cal.performed_by_user.username if cal.performed_by_user else '—') }}</td>
+                            <td>
+                                {% if cal.certificate_file_path %}
+                                <a href="{{ url_for('maintenance.download_calibration_certificate', cal_id=cal.id) }}" class="btn btn-sm btn-outline-primary">⬇️ Certificate</a>
+                                {% else %}
+                                <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No calibration records found in your scope.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

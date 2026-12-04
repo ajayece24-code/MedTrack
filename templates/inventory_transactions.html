@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Inventory Transactions | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="text-primary fw-bold">📜 Inventory Transaction History</h1>
+            <p class="text-muted mb-0">Complete ledger of purchases, consumptions, adjustments, and movements.</p>
+        </div>
+        <a href="{{ url_for('inventory.inventory_list') }}" class="btn btn-outline-primary">← Back to Inventory</a>
+    </div>
+
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('inventory.inventory_transactions') }}" class="row g-2">
+                <div class="col-md-5">
+                    <input type="text" name="q" value="{{ search_query|default('') }}" class="form-control" placeholder="Search Item ID, name, or Ref #...">
+                </div>
+                <div class="col-md-4">
+                    <select name="transaction_type" class="form-select">
+                        <option value="">All Transaction Types</option>
+                        {% for t in transaction_types %}
+                        <option value="{{ t }}" {% if selected_type == t %}selected{% endif %}>{{ t }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+                    <a href="{{ url_for('inventory.inventory_transactions') }}" class="btn btn-outline-secondary">↻</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            {% if transactions %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Item</th>
+                            <th>Type</th>
+                            <th>Change</th>
+                            <th>Before → After</th>
+                            <th>Movement</th>
+                            <th>Ref #</th>
+                            <th>User</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tx in transactions %}
+                        <tr>
+                            <td>{{ tx.created_at.strftime('%Y-%m-%d %H:%M') if tx.created_at else '—' }}</td>
+                            <td>
+                                <a href="{{ url_for('inventory.inventory_detail', item_id=tx.inventory_item_id) }}">
+                                    {{ tx.inventory_item.sku }} — {{ tx.inventory_item.name }}
+                                </a>
+                            </td>
+                            <td><span class="badge bg-secondary">{{ tx.transaction_type }}</span></td>
+                            <td class="fw-bold text-{{ 'success' if tx.quantity_change > 0 else ('danger' if tx.quantity_change < 0 else 'muted') }}">
+                                {{ "%+d"|format(tx.quantity_change) }}
+                            </td>
+                            <td>{{ tx.quantity_before }} → {{ tx.quantity_after }}</td>
+                            <td>
+                                {% if tx.from_department or tx.to_department %}
+                                {{ tx.from_department.name if tx.from_department else '—' }} → {{ tx.to_department.name if tx.to_department else '—' }}
+                                {% else %}—{% endif %}
+                            </td>
+                            <td>{{ tx.reference_number or '—' }}</td>
+                            <td>{{ tx.performed_by_user.username if tx.performed_by_user else 'System' }}</td>
+                            <td>{{ tx.notes or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'inventory.inventory_transactions', 'page', {'q': search_query|default(''), 'transaction_type': selected_type|default('')}) }}
+            {% else %}
+            <div class="alert alert-info mb-0">No inventory transactions match the filters.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

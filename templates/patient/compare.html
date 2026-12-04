@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}Compare Published Hospitals | MedTrack{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-lg-5">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+        <div>
+            <span class="text-uppercase fw-bold small text-primary">Transparent Hospital Comparison</span>
+            <h1 class="h2 fw-bold text-primary mb-1">Compare Published Hospitals Side-by-Side</h1>
+            <p class="text-muted mb-0">
+                Select up to 3 published hospitals to compare equivalent capability, service pricing, operating hours, live waiting times, maintenance compliance, and verified accreditations. No arbitrary rankings are generated.
+            </p>
+        </div>
+        <a href="{{ url_for('home') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to Home
+        </a>
+    </div>
+
+    {% if matrix.published_count == 0 %}
+    <div class="alert alert-info">
+        <i class="bi bi-building-lock me-2"></i>No hospitals have published public profiles yet.
+    </div>
+    {% else %}
+        {% if matrix.single_hospital_state %}
+        <div class="alert alert-info mb-4">
+            <i class="bi bi-info-circle-fill me-2"></i>
+            <strong>Single Published Hospital Available:</strong> At least two published hospitals are needed for side-by-side comparison. Currently <strong>{{ matrix.published_count }}</strong> hospital profile is published (competitor hospitals are never fabricated).
+        </div>
+        {% endif %}
+
+        <!-- Selection & Focus Filters -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body p-3">
+                <form method="GET" action="{{ url_for('patient.compare_hospitals') }}" class="row g-2 align-items-end">
+                    <div class="col-12 col-md-6 col-lg-4">
+                        <label class="form-label small fw-semibold mb-1" for="cmpHospSelect">Select Hospitals (up to 3)</label>
+                        <select id="cmpHospSelect" name="hospital_id" class="form-select form-select-sm" multiple size="2">
+                            {% for ah in matrix.available_hospitals %}
+                            <option value="{{ ah.id }}" {% if ah.id in matrix.selected_ids %}selected{% endif %}>{{ ah.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-6 col-lg-3">
+                        <label class="form-label small fw-semibold mb-1" for="cmpDept">Focus Department</label>
+                        <select id="cmpDept" name="department" class="form-select form-select-sm">
+                            <option value="">All Departments</option>
+                            {% for d in dept_options %}
+                            <option value="{{ d }}" {% if selected_department == d %}selected{% endif %}>{{ d }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1" for="cmpSpec">Specialization</label>
+                        <select id="cmpSpec" name="specialization" class="form-select form-select-sm">
+                            <option value="">All Specialties</option>
+                            {% for sp in spec_options %}
+                            <option value="{{ sp }}" {% if selected_specialization == sp %}selected{% endif %}>{{ sp }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-8 col-md-5 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1" for="cmpSvc">Medical Test Filter</label>
+                        <input id="cmpSvc" name="service_q" type="text" class="form-control form-control-sm" value="{{ selected_service_q }}" placeholder="e.g. ECG, X-Ray">
+                    </div>
+                    <div class="col-12 col-sm-4 col-md-3 col-lg-1 d-grid">
+                        <button type="submit" class="btn btn-primary btn-sm">Compare</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Side-by-Side Comparison Matrix -->
+        <div class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-bordered align-middle mb-0 small">
+                    <thead class="table-primary">
+                        <tr>
+                            <th style="min-width: 190px;">Verified Metric</th>
+                            {% for col in matrix.compared %}
+                            <th style="min-width: 240px;">
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <a href="{{ url_for('patient.hospital_profile', hospital_id=col.hospital_id) }}" class="text-dark fw-bold text-decoration-none">
+                                        {{ col.name }}
+                                    </a>
+                                    {% if col.is_demo %}<span class="badge bg-warning text-dark">DEMO</span>{% endif %}
+                                </div>
+                            </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th class="table-light">Medical Specialties / Depts</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.specialties_list|join(', ') }} ({{ col.specialties_count }})</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Published Specialist Doctors</th>
+                            {% for col in matrix.compared %}
+                            <td>
+                                <strong>{{ col.doctors_count }}</strong> published
+                                {% if col.doctor_names %}<br><span class="text-muted">{{ col.doctor_names|join(', ') }}</span>{% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Relevant Medical Tests</th>
+                            {% for col in matrix.compared %}
+                            <td>
+                                <strong>{{ col.services_count }}</strong> matching
+                                {% if col.service_names %}<br><span class="text-muted">{{ col.service_names|join(', ') }}</span>{% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Service Availability Status</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.service_availability }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Published Prices &amp; Currency</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.prices_summary|join('; ') }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Public Equipment Categories</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.equipment_categories|join(', ') }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Operating Hours Status</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.operating_hours_summary }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Current Live Wait Times</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.current_waits|join(' | ') }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Historically Quiet Open Hours</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.quiet_hours|join(', ') }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Patient Experience Ratings</th>
+                            {% for col in matrix.compared %}
+                            <td>
+                                {{ col.feedback_summary }}
+                                {% if col.feedback_is_demo %}<span class="badge bg-warning text-dark ms-1">DEMO</span>{% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Maintenance &amp; Calibration</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.transparency_summary }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Accreditations</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.accreditations }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <th class="table-light">Data Freshness / Verified</th>
+                            {% for col in matrix.compared %}
+                            <td>{{ col.data_freshness }}</td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

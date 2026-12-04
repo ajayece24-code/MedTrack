@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Inventory Report | MedTrack{% endblock %}
+
+{% block nav_actions %}
+    <a href="{{ url_for('inventory.inventory_list') }}" class="btn btn-light">← Inventory</a>
+    <a href="{{ url_for('inventory.inventory_report_pdf') }}" class="btn btn-success">⬇️ Download PDF</a>
+    <a href="{{ url_for('inventory.export_inventory_csv_route') }}" class="btn btn-info text-dark">⬇️ CSV</a>
+    <button type="button" data-print-action="1" class="btn btn-warning">🖨️ Print</button>
+{% endblock %}
+
+{% block content %}
+<div class="report-container">
+    <div class="report-card">
+        <div class="report-header">
+            <h1 class="report-title">MedTrack Inventory &amp; Supplier Report</h1>
+            <p class="text-muted mb-0">Generated on: {{ generated_at }}</p>
+        </div>
+
+        <div class="row g-3 mt-3">
+            <div class="col-md-2 col-6"><div class="stat-card"><div class="stat-number text-primary">{{ summary.total_items }}</div><strong>Total SKUs</strong></div></div>
+            <div class="col-md-2 col-6"><div class="stat-card"><div class="stat-number text-success">{{ summary.total_units }}</div><strong>Total Units</strong></div></div>
+            <div class="col-md-3 col-6"><div class="stat-card"><div class="stat-number text-dark">${{ "%.2f"|format(summary.total_value) }}</div><strong>Total Valuation</strong></div></div>
+            <div class="col-md-2 col-6"><div class="stat-card"><div class="stat-number text-warning">{{ summary.low_stock_count }}</div><strong>Low Stock</strong></div></div>
+            <div class="col-md-3 col-12"><div class="stat-card"><div class="stat-number text-danger">{{ summary.expired_count }} / {{ summary.expiring_soon_count }}</div><strong>Expired / Soon</strong></div></div>
+        </div>
+    </div>
+
+    <div class="report-card">
+        <h4 class="fw-bold mb-3">Stock Summary</h4>
+        {% if items %}
+        <table class="table table-bordered table-striped">
+            <thead class="table-primary">
+                <tr><th>Item ID</th><th>Item Name</th><th>Category</th><th>Stock</th><th>Min/Reorder</th><th>Department</th><th>Supplier</th><th>Price</th><th>Expiry</th></tr>
+            </thead>
+            <tbody>
+                {% for it in items %}
+                <tr>
+                    <td>{{ it.sku }}</td>
+                    <td>{{ it.name }}</td>
+                    <td>{{ it.category or '—' }}</td>
+                    <td>{{ it.quantity }} {{ it.unit }}</td>
+                    <td>{{ it.minimum_stock }} / {{ it.reorder_level }}</td>
+                    <td>{{ it.department.name if it.department else 'Central' }}</td>
+                    <td>{{ it.vendor.name if it.vendor else '—' }}</td>
+                    <td>{{ "$%.2f"|format(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
+                    <td>{{ it.expiry_date.isoformat() if it.expiry_date else '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted mb-0">No inventory items available.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

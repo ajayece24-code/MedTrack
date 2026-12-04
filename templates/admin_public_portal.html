@@ -1,0 +1,778 @@
+{% extends "base.html" %}
+
+{% block title %}Public Portal Management | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <h1 class="text-primary fw-bold mb-1">🌐 Public Portal Management</h1>
+            <p class="text-muted mb-0">
+                Manage published hospital information, specialist schedules, diagnostic services, public equipment transparency, timings, and condition keywords for <strong>{{ hospital.name }}</strong> ({{ hospital.code }}).
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            {% if has_permission(PERM_QUEUE_MANAGE) %}
+            <a href="{{ url_for('queue_admin.console', hospital_id=hospital.id) }}" class="btn btn-outline-success btn-sm">🎫 Queue Management</a>
+            {% endif %}
+            <a href="{{ url_for('home') }}" class="btn btn-outline-primary btn-sm">View Public Portal</a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-sm">← Dashboard</a>
+        </div>
+    </div>
+
+    {% if all_hospitals %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <form method="GET" action="{{ url_for('patient_admin.portal_management') }}" class="d-flex align-items-center gap-2">
+                <input type="hidden" name="tab" value="{{ active_tab }}">
+                <label class="form-label fw-semibold mb-0" for="portalHospSwitch">Managing Hospital:</label>
+                <select id="portalHospSwitch" name="hospital_id" class="form-select form-select-sm" style="width: auto;">
+                    {% for h in all_hospitals %}
+                    <option value="{{ h.id }}" {% if h.id == hospital.id %}selected{% endif %}>{{ h.name }} ({{ h.code }})</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary">Switch</button>
+            </form>
+            <small class="text-muted">All edits are logged in Audit Logs and scoped to this hospital.</small>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Management Navigation Tabs -->
+    <ul class="nav nav-pills flex-wrap gap-2 mb-4">
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'profile' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='profile') }}">🏥 Public Profile</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'doctors' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='doctors') }}">👨‍⚕️ Doctors ({{ doctors|length }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'services' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='services') }}">🔬 Tests &amp; Services ({{ services|length }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'equipment' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='equipment') }}">🧰 Public Equipment ({{ equipment_items|length }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'timings' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='timings') }}">⏰ Timings ({{ timings|length }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'holidays' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='holidays') }}">📅 Holidays ({{ holidays|length }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'conditions' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='conditions') }}">🩺 Condition Keywords ({{ conditions|length }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if active_tab == 'feedback' else 'bg-white border' }}" href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id, tab='feedback') }}">💬 Feedback &amp; Moderation ({{ feedback_total_count|default(0) }})</a></li>
+    </ul>
+
+    {% if active_tab == 'profile' %}
+    {% set prof = hospital.public_profile %}
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="fw-bold mb-0">Public Hospital Profile, Accreditations &amp; Transparency</h4>
+                <span class="badge bg-{{ 'success' if prof and prof.is_published else 'secondary' }}">
+                    {{ 'Published' if prof and prof.is_published else 'Unpublished (Private)' }}
+                </span>
+            </div>
+            <form method="POST" action="{{ url_for('patient_admin.save_public_profile') }}" enctype="multipart/form-data" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="pName">Public Display Name *</label>
+                    <input id="pName" type="text" name="public_name" class="form-control" value="{{ prof.public_name if prof and prof.public_name else hospital.name }}" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="pTag">Tagline</label>
+                    <input id="pTag" type="text" name="tagline" class="form-control" value="{{ prof.tagline if prof and prof.tagline else '' }}">
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="pSum">Public Overview Summary</label>
+                    <textarea id="pSum" name="public_summary" class="form-control" rows="2">{{ prof.public_summary if prof and prof.public_summary else '' }}</textarea>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="pAccr">Accreditations Text</label>
+                    <input id="pAccr" type="text" name="accreditations_text" class="form-control" value="{{ prof.accreditations_text if prof and prof.accreditations_text else '' }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="pPhone">Public Helpline Phone</label>
+                    <input id="pPhone" type="text" name="public_phone" class="form-control" value="{{ prof.public_phone if prof and prof.public_phone else (hospital.phone or '') }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="pEmail">Public Email</label>
+                    <input id="pEmail" type="email" name="public_email" class="form-control" value="{{ prof.public_email if prof and prof.public_email else (hospital.email or '') }}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="pAddr">Public Campus Address</label>
+                    <input id="pAddr" type="text" name="public_address" class="form-control" value="{{ prof.public_address if prof and prof.public_address else (hospital.address or '') }}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="pEmerg">Emergency Guidance Notice</label>
+                    <input id="pEmerg" type="text" name="emergency_guidance" class="form-control" value="{{ prof.emergency_guidance if prof and prof.emergency_guidance else '' }}" placeholder="Proceed immediately to Emergency Department for acute symptoms.">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="pHeroImg">Approved Hospital Photograph (Optional JPG/PNG/WebP)</label>
+                    <input id="pHeroImg" type="file" name="hero_image" class="form-control" accept="image/*">
+                </div>
+                <div class="col-md-6 d-flex flex-column justify-content-center gap-1 pt-md-3">
+                    <div class="form-check">
+                        <input id="pAccrVer" type="checkbox" name="accreditation_verified" value="1" class="form-check-input" {% if prof and prof.accreditation_verified %}checked{% endif %}>
+                        <label class="form-check-label small fw-semibold" for="pAccrVer">Accreditation Verified &amp; Confirmed by Administration</label>
+                    </div>
+                    <div class="form-check">
+                        <input id="pTransp" type="checkbox" name="show_transparency_metrics" value="1" class="form-check-input" {% if prof is none or prof.show_transparency_metrics %}checked{% endif %}>
+                        <label class="form-check-label small" for="pTransp">Publish Equipment Maintenance &amp; Calibration Transparency</label>
+                    </div>
+                    <div class="form-check">
+                        <input id="pFbSec" type="checkbox" name="show_feedback_section" value="1" class="form-check-input" {% if prof is none or prof.show_feedback_section %}checked{% endif %}>
+                        <label class="form-check-label small" for="pFbSec">Enable Public Patient Feedback &amp; Reviews</label>
+                    </div>
+                </div>
+                <div class="col-12 d-flex justify-content-between align-items-center pt-2 border-top">
+                    <div class="form-check">
+                        <input id="pPub" type="checkbox" name="is_published" value="1" class="form-check-input" {% if prof and prof.is_published %}checked{% endif %}>
+                        <label class="form-check-label fw-semibold" for="pPub">Publish Hospital Profile to Public Patient Portal</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary px-4">Save Public Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% elif active_tab == 'doctors' %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Register or Update Doctor Profile</h4>
+            <form method="POST" action="{{ url_for('patient_admin.save_doctor') }}" enctype="multipart/form-data" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="docName">Doctor Name *</label>
+                    <input id="docName" type="text" name="full_name" class="form-control" placeholder="Dr. Full Name" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="docSpec">Specialization *</label>
+                    <input id="docSpec" type="text" name="specialization" class="form-control" placeholder="Cardiology, Radiology..." required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="docDept">Department *</label>
+                    <select id="docDept" name="department_id" class="form-select" required>
+                        <option value="">Select Department</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="docQual">Verified Qualifications</label>
+                    <input id="docQual" type="text" name="qualifications" class="form-control" placeholder="MD, DM, FRCS...">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="docExp">Experience (Yrs)</label>
+                    <input id="docExp" type="number" min="0" max="80" name="experience_years" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="docAvail">Availability Status</label>
+                    <select id="docAvail" name="availability_status" class="form-select">
+                        {% for st in doctor_availability_statuses %}
+                        <option value="{{ st }}">{{ st }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="docPhoto">Approved Photograph</label>
+                    <input id="docPhoto" type="file" name="photo" class="form-control" accept="image/*">
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold" for="docSummary">Public Consultation Information</label>
+                    <input id="docSummary" type="text" name="consultation_summary" class="form-control" placeholder="OPD consultation notes, referral policy...">
+                </div>
+                <div class="col-md-4 d-flex align-items-end gap-3">
+                    <div class="form-check">
+                        <input id="docActive" type="checkbox" name="is_active" value="1" class="form-check-input" checked>
+                        <label class="form-check-label" for="docActive">Active</label>
+                    </div>
+                    <div class="form-check">
+                        <input id="docPub" type="checkbox" name="is_published" value="1" class="form-check-input" checked>
+                        <label class="form-check-label" for="docPub">Published</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary ms-auto">Save Doctor</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">Doctors &amp; Consultation Schedules</h4>
+            {% if doctors %}
+            <div class="d-flex flex-column gap-3">
+                {% for doc in doctors %}
+                <div class="border rounded p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <div>
+                            <h5 class="fw-bold mb-0">{{ doc.full_name }}</h5>
+                            <div class="small text-muted">{{ doc.specialization }} · {{ doc.department.name }} {% if doc.qualifications %}· {{ doc.qualifications }}{% endif %}{% if doc.experience_years is not none %} · {{ doc.experience_years }} yrs{% endif %}</div>
+                        </div>
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                            <span class="badge bg-info text-dark">{{ doc.availability_status }}</span>
+                            <span class="badge bg-{{ 'success' if doc.is_published else 'secondary' }}">{{ 'Published' if doc.is_published else 'Draft' }}</span>
+                            <span class="badge bg-{{ 'primary' if doc.is_active else 'dark' }}">{{ 'Active' if doc.is_active else 'Inactive' }}</span>
+                            <form method="POST" action="{{ url_for('patient_admin.toggle_doctor', doctor_id=doc.id) }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                <input type="hidden" name="mode" value="publish">
+                                <button type="submit" class="btn btn-sm btn-outline-primary">{{ 'Unpublish' if doc.is_published else 'Publish' }}</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('patient_admin.toggle_doctor', doctor_id=doc.id) }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                <input type="hidden" name="mode" value="active">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">{{ 'Deactivate' if doc.is_active else 'Activate' }}</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="mt-3">
+                        <div class="small fw-semibold mb-1">Consultation Slots:</div>
+                        {% if doc.schedules %}
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            {% for sc in doc.schedules %}
+                            <form method="POST" action="{{ url_for('patient_admin.delete_doctor_schedule', doctor_id=doc.id, sched_id=sc.id) }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                <span class="badge bg-white text-dark border d-inline-flex align-items-center gap-2 py-1 px-2">
+                                    {{ weekday_names[sc.day_of_week] }} {{ sc.start_time.strftime('%H:%M') }}–{{ sc.end_time.strftime('%H:%M') }} ({{ sc.slot_type }})
+                                    <button type="submit" class="btn-close" style="font-size: 0.6rem;" aria-label="Remove slot"></button>
+                                </span>
+                            </form>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="small text-muted mb-2">No scheduled consultation hours added yet.</div>
+                        {% endif %}
+
+                        <form method="POST" action="{{ url_for('patient_admin.add_doctor_schedule', doctor_id=doc.id) }}" class="row g-2 align-items-center">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                            <div class="col-md-3">
+                                <select name="day_of_week" class="form-select form-select-sm" required>
+                                    {% for wd in weekday_names %}
+                                    <option value="{{ loop.index0 }}">{{ wd }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-2"><input type="time" name="start_time" class="form-control form-control-sm" value="09:00" required></div>
+                            <div class="col-md-2"><input type="time" name="end_time" class="form-control form-control-sm" value="13:00" required></div>
+                            <div class="col-md-3">
+                                <select name="slot_type" class="form-select form-select-sm">
+                                    <option value="Scheduled OPD">Scheduled OPD</option>
+                                    <option value="Consultation">Consultation</option>
+                                    <option value="By Appointment">By Appointment</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 d-grid"><button type="submit" class="btn btn-sm btn-outline-success">+ Add Slot</button></div>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No doctor profiles created for this hospital yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% elif active_tab == 'services' %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Register or Update Medical Test / Service</h4>
+            <form method="POST" action="{{ url_for('patient_admin.save_service') }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="svcCode">Service Code *</label>
+                    <input id="svcCode" type="text" name="service_code" class="form-control" placeholder="ECG-01" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="svcName">Test / Service Name *</label>
+                    <input id="svcName" type="text" name="name" class="form-control" placeholder="12-Lead Electrocardiogram (ECG)" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="svcCat">Category *</label>
+                    <input id="svcCat" type="text" name="category" class="form-control" placeholder="Cardiac Diagnostics, Radiology, Diagnostic Lab" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="svcDept">Department *</label>
+                    <select id="svcDept" name="department_id" class="form-select" required>
+                        <option value="">Select Department</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="svcDesc">Public Description</label>
+                    <input id="svcDesc" type="text" name="description" class="form-control" placeholder="Non-invasive diagnostic test...">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="svcPrep">Preparation Instructions (Clinically Reviewed)</label>
+                    <input id="svcPrep" type="text" name="preparation_notes" class="form-control" placeholder="e.g., 8-hour fasting required if applicable">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="svcHours">Operating Hours Summary *</label>
+                    <input id="svcHours" type="text" name="operating_hours_summary" class="form-control" placeholder="Mon–Sat 08:00–18:00">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="svcAdminSt">Admin Availability</label>
+                    <select id="svcAdminSt" name="admin_availability_status" class="form-select">
+                        {% for st in service_admin_statuses %}
+                        <option value="{{ st }}">{{ st }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="svcPrice">Price (Optional)</label>
+                    <input id="svcPrice" type="number" step="0.01" min="0" name="published_price" class="form-control">
+                </div>
+                <div class="col-md-3 d-flex flex-column justify-content-end gap-1 small">
+                    <div class="form-check"><input id="svcPers" type="checkbox" name="personnel_confirmed" value="1" class="form-check-input"><label for="svcPers" class="form-check-label">Personnel Confirmed</label></div>
+                    <div class="form-check"><input id="svcAppt" type="checkbox" name="appointment_required" value="1" class="form-check-input"><label for="svcAppt" class="form-check-label">Appointment Required</label></div>
+                    <div class="form-check"><input id="svcPricePub" type="checkbox" name="price_published" value="1" class="form-check-input"><label for="svcPricePub" class="form-check-label">Publish Price</label></div>
+                    <div class="form-check"><input id="svcPub" type="checkbox" name="is_published" value="1" class="form-check-input" checked><label for="svcPub" class="form-check-label">Publish Service</label></div>
+                    <input type="hidden" name="is_active" value="1">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="svcReqEq">Required Equipment (Hold Ctrl/Cmd to select)</label>
+                    <select id="svcReqEq" name="required_equipment_ids" class="form-select" multiple size="4">
+                        {% for eq in equipment_items %}
+                        <option value="{{ eq.id }}">{{ eq.equipment_code }} — {{ eq.name }} ({{ eq.status }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="svcSupEq">Supporting Equipment (Optional)</label>
+                    <select id="svcSupEq" name="supporting_equipment_ids" class="form-select" multiple size="4">
+                        {% for eq in equipment_items %}
+                        <option value="{{ eq.id }}">{{ eq.equipment_code }} — {{ eq.name }} ({{ eq.status }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 text-end"><button type="submit" class="btn btn-primary px-4">Save Medical Service</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">Registered Medical Tests &amp; Services</h4>
+            {% if services %}
+            <div class="table-responsive">
+                <table class="table table-striped align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr><th>Code</th><th>Service</th><th>Department</th><th>Admin Status</th><th>Personnel</th><th>Linked Eq</th><th>Published</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for s in services %}
+                        <tr>
+                            <td class="fw-semibold">{{ s.service_code }}</td>
+                            <td><strong>{{ s.name }}</strong><br><small class="text-muted">{{ s.category }}</small></td>
+                            <td>{{ s.department.name }}</td>
+                            <td>{{ s.admin_availability_status }}</td>
+                            <td>{{ 'Confirmed' if s.personnel_confirmed else 'Unconfirmed' }}</td>
+                            <td>{{ s.equipment_links|length }}</td>
+                            <td><span class="badge bg-{{ 'success' if s.is_published else 'secondary' }}">{{ 'Published' if s.is_published else 'Draft' }}</span></td>
+                            <td class="text-nowrap">
+                                <form method="POST" action="{{ url_for('patient_admin.toggle_service', service_id=s.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">{{ 'Unpublish' if s.is_published else 'Publish' }}</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No medical services registered for this hospital yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% elif active_tab == 'equipment' %}
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-2">Approved Public Equipment Publication</h4>
+            <p class="small text-muted mb-3">Control which existing equipment items appear in the public transparency catalogue and customize their general clinical purpose. Internal serials, QR tokens, exact locations, and purchase costs are never exposed publicly.</p>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead class="table-primary"><tr><th>Code</th><th>Equipment</th><th>Department / Status</th><th>Public Summary &amp; Visibility</th></tr></thead>
+                    <tbody>
+                        {% for eq in equipment_items %}
+                        <tr>
+                            <td class="fw-semibold text-nowrap">{{ eq.equipment_code }}</td>
+                            <td>{{ eq.name }}<br><small class="text-muted">{{ eq.model_number or 'Standard' }}</small></td>
+                            <td class="text-nowrap">{{ eq.department_name }}<br><span class="badge bg-secondary">{{ eq.status }}</span></td>
+                            <td>
+                                <form method="POST" action="{{ url_for('patient_admin.update_public_equipment', eq_id=eq.id) }}" class="d-flex gap-2 align-items-center flex-wrap">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <input type="text" name="public_summary" value="{{ eq.public_summary or '' }}" class="form-control form-control-sm" style="min-width: 240px; flex: 1;" placeholder="General clinical purpose (no serials/room #)">
+                                    <div class="form-check mb-0">
+                                        <input id="pubEq{{ eq.id }}" type="checkbox" name="is_public_listed" value="1" class="form-check-input" {% if eq.is_public_listed %}checked{% endif %}>
+                                        <label for="pubEq{{ eq.id }}" class="form-check-label small">Public</label>
+                                    </div>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% elif active_tab == 'timings' %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Add Hospital / Department Operating Timing</h4>
+            <form method="POST" action="{{ url_for('patient_admin.save_timing') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="tmType">Service Unit Type *</label>
+                    <select id="tmType" name="service_unit_type" class="form-select" required>
+                        {% for ut in unit_types %}
+                        <option value="{{ ut }}">{{ ut }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="tmName">Unit Name *</label>
+                    <input id="tmName" type="text" name="unit_name" class="form-control" placeholder="General OPD / Cardiology Lab" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="tmDept">Department (Opt.)</label>
+                    <select id="tmDept" name="department_id" class="form-select">
+                        <option value="">Hospital-Wide</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="tmDay">Day *</label>
+                    <select id="tmDay" name="day_of_week" class="form-select" required>
+                        {% for wd in weekday_names %}
+                        <option value="{{ loop.index0 }}">{{ wd }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-1"><label class="form-label fw-semibold" for="tmOpen">Opens</label><input id="tmOpen" type="time" name="opens_at" class="form-control" value="08:00"></div>
+                <div class="col-md-1"><label class="form-label fw-semibold" for="tmClose">Closes</label><input id="tmClose" type="time" name="closes_at" class="form-control" value="17:00"></div>
+                <div class="col-12 d-flex gap-4 align-items-center flex-wrap">
+                    <div class="form-check"><input id="tm247" type="checkbox" name="is_24_7" value="1" class="form-check-input"><label for="tm247" class="form-check-label">Open 24/7</label></div>
+                    <div class="form-check"><input id="tmClosed" type="checkbox" name="is_closed" value="1" class="form-check-input"><label for="tmClosed" class="form-check-label">Marked Closed</label></div>
+                    <div class="form-check"><input id="tmPub" type="checkbox" name="is_published" value="1" class="form-check-input" checked><label for="tmPub" class="form-check-label">Publish</label></div>
+                    <button type="submit" class="btn btn-primary ms-auto">Add Timing</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">Configured Schedules ({{ hospital.timezone }})</h4>
+            {% if timings %}
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead class="table-primary"><tr><th>Type</th><th>Unit</th><th>Day</th><th>Hours</th><th>Published</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for t in timings %}
+                        <tr>
+                            <td>{{ t.service_unit_type }}</td>
+                            <td>{{ t.unit_name }}</td>
+                            <td>{{ weekday_names[t.day_of_week] }}</td>
+                            <td>{{ '24/7' if t.is_24_7 else ('Closed' if t.is_closed else (t.opens_at.strftime('%H:%M') ~ '–' ~ t.closes_at.strftime('%H:%M'))) }}</td>
+                            <td><span class="badge bg-{{ 'success' if t.is_published else 'secondary' }}">{{ 'Published' if t.is_published else 'Draft' }}</span></td>
+                            <td class="text-nowrap">
+                                <form method="POST" action="{{ url_for('patient_admin.toggle_timing', timing_id=t.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">{{ 'Unpublish' if t.is_published else 'Publish' }}</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('patient_admin.delete_timing', timing_id=t.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No department or facility timings configured yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% elif active_tab == 'holidays' %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Add Hospital Holiday / Exception</h4>
+            <form method="POST" action="{{ url_for('patient_admin.save_holiday') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-3"><label class="form-label fw-semibold" for="holDate">Date *</label><input id="holDate" type="date" name="holiday_date" class="form-control" required></div>
+                <div class="col-md-4"><label class="form-label fw-semibold" for="holTitle">Holiday Title *</label><input id="holTitle" type="text" name="title" class="form-control" required></div>
+                <div class="col-md-3"><label class="form-label fw-semibold" for="holNotes">Notes</label><input id="holNotes" type="text" name="notes" class="form-control"></div>
+                <div class="col-md-2 d-flex flex-column gap-1 small">
+                    <div class="form-check"><input id="holEm" type="checkbox" name="affects_emergency" value="1" class="form-check-input"><label for="holEm" class="form-check-label">Affects Emergency</label></div>
+                    <div class="form-check"><input id="holPub" type="checkbox" name="is_published" value="1" class="form-check-input" checked><label for="holPub" class="form-check-label">Publish</label></div>
+                    <button type="submit" class="btn btn-primary btn-sm">Add Holiday</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">Published &amp; Scheduled Holidays</h4>
+            {% if holidays %}
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead class="table-primary"><tr><th>Date</th><th>Title</th><th>Emergency Affected</th><th>Published</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for h in holidays %}
+                        <tr>
+                            <td>{{ h.holiday_date.isoformat() }}</td>
+                            <td>{{ h.title }}</td>
+                            <td>{{ 'Yes' if h.affects_emergency else 'No (Emergency Open)' }}</td>
+                            <td><span class="badge bg-{{ 'success' if h.is_published else 'secondary' }}">{{ 'Published' if h.is_published else 'Draft' }}</span></td>
+                            <td>
+                                <form method="POST" action="{{ url_for('patient_admin.delete_holiday', holiday_id=h.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No hospital holidays configured yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% elif active_tab == 'conditions' %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Add Reviewed Condition Keyword Mapping</h4>
+            <p class="small text-muted">Mappings connect common search keywords to appropriate clinical departments for service discovery only (never automated diagnosis).</p>
+            <form method="POST" action="{{ url_for('patient_admin.save_condition_mapping') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-3"><label class="form-label fw-semibold" for="ckWord">Keyword *</label><input id="ckWord" type="text" name="keyword" class="form-control" placeholder="heart, chest pain, fracture..." required></div>
+                <div class="col-md-3"><label class="form-label fw-semibold" for="ckSpec">Specialty Label *</label><input id="ckSpec" type="text" name="specialty_name" class="form-control" placeholder="Cardiology" required></div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="ckDept">Department *</label>
+                    <select id="ckDept" name="department_id" class="form-select" required>
+                        {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="ckSvc">Related Service (Opt.)</label>
+                    <select id="ckSvc" name="medical_service_id" class="form-select">
+                        <option value="">None</option>
+                        {% for s in services %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-7"><label class="form-label fw-semibold" for="ckNote">Reviewed Guidance Note</label><input id="ckNote" type="text" name="guidance_note" class="form-control" placeholder="Service discovery only; consult a specialist."></div>
+                <div class="col-md-5 d-flex gap-3 align-items-center">
+                    <div class="form-check"><input id="ckEm" type="checkbox" name="is_emergency_warning" value="1" class="form-check-input"><label for="ckEm" class="form-check-label small">Emergency Banner</label></div>
+                    <div class="form-check"><input id="ckPub" type="checkbox" name="is_published" value="1" class="form-check-input" checked><label for="ckPub" class="form-check-label small">Publish</label></div>
+                    <button type="submit" class="btn btn-primary btn-sm ms-auto">Add Mapping</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">Reviewed Condition Keywords</h4>
+            {% if conditions %}
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead class="table-primary"><tr><th>Keyword</th><th>Specialty</th><th>Department</th><th>Emergency Banner</th><th>Published</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for c in conditions %}
+                        <tr>
+                            <td class="fw-semibold">{{ c.keyword }}</td>
+                            <td>{{ c.specialty_name }}</td>
+                            <td>{{ c.department.name }}</td>
+                            <td>{{ 'Yes' if c.is_emergency_warning else 'No' }}</td>
+                            <td><span class="badge bg-{{ 'success' if c.is_published else 'secondary' }}">{{ 'Published' if c.is_published else 'Draft' }}</span></td>
+                            <td class="text-nowrap">
+                                <form method="POST" action="{{ url_for('patient_admin.toggle_condition_mapping', cond_id=c.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">{{ 'Unpublish' if c.is_published else 'Publish' }}</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('patient_admin.delete_condition_mapping', cond_id=c.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No condition keyword mappings configured yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% elif active_tab == 'feedback' %}
+    <div class="alert alert-warning small mb-4">
+        <i class="bi bi-shield-exclamation me-1"></i>
+        <strong>Moderation Policy:</strong> Hide or flag reviews only for abuse, spam, fraud, or privacy violations (such as exposed phone numbers or diagnoses). Never suppress legitimate unfavorable reviews, and always record a clear moderation reason. Every moderation and response action is audit-logged.
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <h5 class="fw-bold text-primary mb-1">Published Rating Summary</h5>
+                    {% if feedback_summary.has_reviews %}
+                    <div class="h3 fw-bold mb-1">{{ feedback_summary.avg_overall }} / 5.0</div>
+                    <div class="small text-muted">
+                        {{ feedback_summary.total_count }} active reviews ({{ feedback_summary.verified_count }} verified)
+                        {% if feedback_summary.is_demo_ratings %}<span class="badge bg-warning text-dark ms-1">DEMO</span>{% endif %}
+                    </div>
+                    {% else %}
+                    <div class="h5 text-secondary mb-0">No Reviews Yet</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <h5 class="fw-bold text-primary mb-2">Recurring Low-Rating Complaint Areas (Scores &le; 2)</h5>
+                    <div class="row g-2 small">
+                        {% for label, count in complaint_trends.items() %}
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 bg-light rounded border text-center h-100 d-flex flex-column justify-content-center">
+                                <div class="fw-bold fs-5 {% if count > 0 %}text-danger{% else %}text-success{% endif %}">{{ count }}</div>
+                                <span class="text-muted">{{ label }}</span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Feedback Form -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-3">
+            <form method="GET" action="{{ url_for('patient_admin.portal_management') }}" class="row g-2 align-items-end">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <input type="hidden" name="tab" value="feedback">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="admFbDept">Department</label>
+                    <select id="admFbDept" name="fb_department_id" class="form-select form-select-sm">
+                        <option value="">All Departments</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}" {% if fb_department_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="admFbRate">Overall Rating</label>
+                    <select id="admFbRate" name="fb_rating" class="form-select form-select-sm">
+                        <option value="">All Ratings</option>
+                        {% for r in [5, 4, 3, 2, 1] %}
+                        <option value="{{ r }}" {% if fb_rating == r %}selected{% endif %}>{{ r }} Stars</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="admFbSt">Moderation Status</label>
+                    <select id="admFbSt" name="fb_status" class="form-select form-select-sm">
+                        <option value="">All Statuses</option>
+                        {% for st in moderation_statuses %}
+                        <option value="{{ st }}" {% if fb_status == st %}selected{% endif %}>{{ st }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2 d-grid">
+                    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Feedback Moderation & Response List -->
+    {% if feedback_rows %}
+    <div class="d-flex flex-column gap-3">
+        {% for f in feedback_rows %}
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <span class="fw-bold">Feedback #{{ f.id }} · Overall: {{ f.overall_rating }}/5</span>
+                        <span class="badge bg-{{ 'success' if f.is_verified_visit else 'secondary' }} ms-1">{{ 'Verified Visit' if f.is_verified_visit else 'Unverified' }}</span>
+                        {% if f.is_demo %}<span class="badge bg-warning text-dark ms-1">DEMO</span>{% endif %}
+                        <div class="small text-muted">
+                            Cleanliness {{ f.cleanliness_rating }}/5 · Staff {{ f.staff_rating }}/5 · Wait {{ f.wait_time_rating }}/5 · Equipment {{ f.equipment_rating }}/5
+                            {% if f.department %} · Dept: {{ f.department.name }}{% endif %}
+                            {% if f.medical_service %} · Service: {{ f.medical_service.name }}{% endif %}
+                        </div>
+                    </div>
+                    <span class="badge bg-{{ 'success' if f.moderation_status == 'Published' else ('warning text-dark' if f.moderation_status == 'Flagged' else 'danger') }}">
+                        {{ f.moderation_status }}
+                    </span>
+                </div>
+
+                <p class="small bg-light p-3 rounded border mb-3">{{ f.comment or "Structured rating submitted without written comment." }}</p>
+                {% if f.moderation_reason %}
+                <div class="small text-muted mb-3"><strong>Last Moderation Note:</strong> {{ f.moderation_reason }}</div>
+                {% endif %}
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <form method="POST" action="{{ url_for('patient_admin.moderate_feedback', fb_id=f.id) }}" class="row g-2 align-items-end">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-semibold mb-1">Status</label>
+                                <select name="moderation_status" class="form-select form-select-sm">
+                                    {% for st in moderation_statuses %}
+                                    <option value="{{ st }}" {% if f.moderation_status == st %}selected{% endif %}>{{ st }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-sm-5">
+                                <label class="form-label small fw-semibold mb-1">Reason (Req. for Hide/Flag)</label>
+                                <input name="moderation_reason" type="text" class="form-control form-control-sm" value="{{ f.moderation_reason or '' }}" placeholder="Policy/privacy reason...">
+                            </div>
+                            <div class="col-sm-3 d-grid">
+                                <button type="submit" class="btn btn-outline-primary btn-sm">Moderate</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="col-md-6">
+                        <form method="POST" action="{{ url_for('patient_admin.respond_feedback', fb_id=f.id) }}" class="row g-2 align-items-end">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                            <div class="col-sm-9">
+                                <label class="form-label small fw-semibold mb-1">Official Hospital Response</label>
+                                <input name="admin_response" type="text" class="form-control form-control-sm" value="{{ f.admin_response or '' }}" placeholder="Write verified public hospital response..." required>
+                            </div>
+                            <div class="col-sm-3 d-grid">
+                                <button type="submit" class="btn btn-primary btn-sm">Respond</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-light border">No feedback submissions match the current filter for this hospital.</div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

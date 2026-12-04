@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Support Messages | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="text-primary fw-bold">💬 Support Messages</h1>
+            <p class="text-muted mb-0">Messages submitted via the Contact & Help forms.</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">← Back to Dashboard</a>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            {% if messages %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>#</th>
+                            <th>Submitted At</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Subject / Issue</th>
+                            <th>Message</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for msg in messages %}
+                        <tr>
+                            <td>{{ ((pagination.page - 1) * pagination.per_page) + loop.index if pagination else loop.index }}</td>
+                            <td>{{ msg.created_at.strftime('%Y-%m-%d %H:%M') if msg.created_at else "—" }}</td>
+                            <td class="fw-semibold">{{ msg.name }}</td>
+                            <td>{{ msg.email }}</td>
+                            <td>{{ msg.subject }}</td>
+                            <td>{{ msg.message }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'messages', 'page') }}
+            {% else %}
+            <div class="alert alert-info mb-0">No support messages received yet.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}{{ vendor.name }} | Vendor Details{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="h3 text-primary fw-bold mb-1">🏢 {{ vendor.name }}</h1>
+            <span class="badge bg-{{ 'success' if vendor.is_active else 'secondary' }}">{{ 'Active Supplier' if vendor.is_active else 'Inactive' }}</span>
+        </div>
+        <div class="d-flex gap-2">
+            {% if can_manage_vendors %}
+            <form method="POST" action="{{ url_for('inventory.toggle_vendor_status', vendor_id=vendor.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-{{ 'warning text-dark' if vendor.is_active else 'success' }}">
+                    {{ 'Deactivate Vendor' if vendor.is_active else 'Activate Vendor' }}
+                </button>
+            </form>
+            {% endif %}
+            <a href="{{ url_for('inventory.vendors') }}" class="btn btn-outline-secondary">← All Vendors</a>
+        </div>
+    </div>
+
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">Supplier Profile &amp; Contract</h4>
+            <form method="POST" action="{{ url_for('inventory.vendor_detail', vendor_id=vendor.id) }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="vd_name">Vendor Name *</label>
+                    <input id="vd_name" type="text" name="name" class="form-control" value="{{ vendor.name }}" {% if not can_manage_vendors %}readonly{% endif %} required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="vd_contact">Contact Person</label>
+                    <input id="vd_contact" type="text" name="contact_person" class="form-control" value="{{ vendor.contact_person or '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="vd_phone">Phone</label>
+                    <input id="vd_phone" type="text" name="phone" class="form-control" value="{{ vendor.phone or '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="vd_email">Email</label>
+                    <input id="vd_email" type="email" name="email" class="form-control" value="{{ vendor.email or '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="vd_tax">Tax ID</label>
+                    <input id="vd_tax" type="text" name="tax_id" class="form-control" value="{{ vendor.tax_id or '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="vd_addr">Address</label>
+                    <input id="vd_addr" type="text" name="address" class="form-control" value="{{ vendor.address or '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="vd_products">Products Supplied</label>
+                    <input id="vd_products" type="text" name="products_supplied" class="form-control" value="{{ vendor.products_supplied or '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="vd_cstart">Contract Start</label>
+                    <input id="vd_cstart" type="date" name="contract_start_date" class="form-control" value="{{ vendor.contract_start_date.isoformat() if vendor.contract_start_date else '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="vd_cexp">Contract Expiry</label>
+                    <input id="vd_cexp" type="date" name="contract_expiry_date" class="form-control" value="{{ vendor.contract_expiry_date.isoformat() if vendor.contract_expiry_date else '' }}" {% if not can_manage_vendors %}readonly{% endif %}>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="vd_contract">Contract Information</label>
+                    <textarea id="vd_contract" name="contract_info" class="form-control" rows="2" {% if not can_manage_vendors %}readonly{% endif %}>{{ vendor.contract_info or '' }}</textarea>
+                </div>
+                {% if can_manage_vendors %}
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">💾 Update Vendor</button>
+                </div>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-6">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3">📦 Supplied Inventory Items ({{ supplied_items|length }})</h5>
+                    {% if supplied_items %}
+                    <ul class="list-group list-group-flush">
+                        {% for it in supplied_items %}
+                        <li class="list-group-item px-0 d-flex justify-content-between">
+                            <a href="{{ url_for('inventory.inventory_detail', item_id=it.id) }}">{{ it.sku }} — {{ it.name }}</a>
+                            <span>{{ it.quantity }} {{ it.unit }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="text-muted mb-0">No inventory items linked to this supplier.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3">🏥 Supplied Equipment ({{ supplied_equipment|length }})</h5>
+                    {% if supplied_equipment %}
+                    <ul class="list-group list-group-flush">
+                        {% for eq in supplied_equipment %}
+                        <li class="list-group-item px-0 d-flex justify-content-between">
+                            <a href="{{ url_for('equipment_details', equipment_id=eq.equipment_code) }}">{{ eq.equipment_code }} — {{ eq.name }}</a>
+                            <span>{{ eq.status }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="text-muted mb-0">No equipment linked to this supplier.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="MedTrack Logo">
+  <defs>
+    <linearGradient id="mtGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b3d6b"/>
+      <stop offset="60%" stop-color="#0d6efd"/>
+      <stop offset="100%" stop-color="#0ea5a4"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#mtGrad)"/>
+  <path d="M24 9c5.8 0 11 2.2 13 3.4v10.2c0 8.5-5.6 14.3-13 17.4-7.4-3.1-13-8.9-13-17.4V12.4C13 11.2 18.2 9 24 9z" fill="rgba(255,255,255,0.16)" stroke="#ffffff" stroke-width="1.6"/>
+  <path d="M22 15h4v6h6v4h-6v6h-4v-6h-6v-4h6z" fill="#ffffff"/>
+  <path d="M12.5 29h6.2l2.2-4.2 3.1 7.2 2.5-5.2h9" fill="none" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

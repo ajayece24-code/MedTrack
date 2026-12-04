@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}User Management | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="text-primary fw-bold">👥 User & Role Management</h1>
+            <p class="text-muted mb-0">Provision accounts with temporary passwords and manage activation status.</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">← Back to Dashboard</a>
+    </div>
+
+    <!-- Create Temporary Account -->
+    <div class="card shadow border-0 mb-5">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Create Temporary User Account</h4>
+            <form method="POST" action="{{ url_for('admin_create_user') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="username">Username</label>
+                        <input id="username" type="text" name="username" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="email">Email</label>
+                        <input id="email" type="email" name="email" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="full_name">Full Name</label>
+                        <input id="full_name" type="text" name="full_name" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="role_id">Role</label>
+                        <select id="role_id" name="role_id" class="form-select" required>
+                            <option value="">Select Role</option>
+                            {% for role in available_roles %}
+                            <option value="{{ role.id }}">{{ role.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="department_id">Department (required for Department Head)</label>
+                        <select id="department_id" name="department_id" class="form-select">
+                            <option value="">All / Unassigned</option>
+                            {% for dept in departments %}
+                            <option value="{{ dept.id }}">{{ dept.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="temporary_password">Temporary Password</label>
+                        <input id="temporary_password" type="password" name="temporary_password" class="form-control" minlength="12" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary mt-3">Create User (Requires Password Change)</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Users Table -->
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Username</th>
+                            <th>Full Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Department</th>
+                            <th>Status</th>
+                            <th>Password Rotation</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in users %}
+                        <tr>
+                            <td class="fw-semibold">{{ u.username }}</td>
+                            <td>{{ u.full_name or "—" }}</td>
+                            <td>{{ u.email or "—" }}</td>
+                            <td><span class="badge bg-info text-dark">{{ u.role.name }}</span></td>
+                            <td>{{ u.department.name if u.department else "All" }}</td>
+                            <td>
+                                {% if u.is_active %}
+                                    <span class="badge bg-success">Active</span>
+                                {% else %}
+                                    <span class="badge bg-danger">Deactivated</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if u.must_change_password %}
+                                    <span class="badge bg-warning text-dark">Required</span>
+                                {% else %}
+                                    <span class="text-muted">OK</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if u.id != current_user.id %}
+                                <form method="POST" action="{{ url_for('admin_toggle_user_active', user_id=u.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                                        {{ "Deactivate" if u.is_active else "Activate" }}
+                                    </button>
+                                </form>
+                                {% else %}
+                                <span class="text-muted small">Current user</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'admin_users', 'page') }}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block title %}Private Queue Token Tracking | MedTrack{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-lg-5">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <span class="text-uppercase fw-bold small text-primary">Private Patient Access</span>
+            <h1 class="h2 fw-bold text-primary mb-1">Track My Queue Token</h1>
+            <p class="text-muted mb-0">
+                Verify your token position and estimated wait privately using your token number and access code—or manage tokens in an isolated Patient Account.
+            </p>
+        </div>
+        <a href="{{ url_for('patient.live_queue') }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to Live Queues
+        </a>
+    </div>
+
+    {% if issued_patient_receipt %}
+    <div class="alert alert-success border-start border-4 border-success shadow-sm mb-4">
+        <h2 class="h6 fw-bold mb-1">✅ Self-Check-In Token Generated</h2>
+        <p class="mb-0 small">
+            Token Number: <strong class="fs-5">{{ issued_patient_receipt.token_number }}</strong> ·
+            Private Access Code: <code class="fs-5 fw-bold text-dark bg-white px-2 py-1 rounded border">{{ issued_patient_receipt.access_code }}</code> ·
+            Queue: <strong>{{ issued_patient_receipt.queue_name }}</strong> ({{ issued_patient_receipt.operating_date }}).
+            Save your access code now—only its cryptographic hash is stored.
+        </p>
+    </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <!-- Left: Private Token Lookup -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white border-0 pt-4 pb-2">
+                    <h2 class="h5 fw-bold text-primary mb-0">Lookup Token by Number &amp; Access Code</h2>
+                </div>
+                <div class="card-body">
+                    {% if lookup_error %}
+                    <div class="alert alert-warning small mb-3" role="alert">{{ lookup_error }}</div>
+                    {% endif %}
+                    <form method="POST" action="{{ url_for('patient.track_token') }}" class="row g-3">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="trackTokenNumber">Token Number</label>
+                            <input id="trackTokenNumber" name="token_number" type="text" class="form-control" required
+                                   value="{{ token_input or '' }}" placeholder="e.g. OPD-001">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="trackAccessCode">Private Access Code</label>
+                            <input id="trackAccessCode" name="access_code" type="text" class="form-control" required
+                                   placeholder="e.g. K7M2P9">
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-primary fw-semibold w-100">
+                                Check Private Token Status
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            {% if tracked_token %}
+            <div class="card shadow-sm border-primary mb-4">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Token {{ tracked_token.token_number }} Status</span>
+                    <span class="badge bg-light text-primary">{{ tracked_token.status }}</span>
+                </div>
+                <div class="card-body">
+                    <div class="row g-2 small mb-3">
+                        <div class="col-6"><strong>Hospital:</strong> {{ tracked_token.hospital_name }}</div>
+                        <div class="col-6"><strong>Queue:</strong> {{ tracked_token.queue_name }} ({{ tracked_token.queue_status }})</div>
+                        <div class="col-6"><strong>Priority Tier:</strong> {{ tracked_token.priority_level }}</div>
+                        <div class="col-6"><strong>Operating Date:</strong> {{ tracked_token.operating_date }}</div>
+                        <div class="col-6"><strong>Tokens Ahead of You:</strong> {{ tracked_token.ahead_count }}</div>
+                        <div class="col-6"><strong>Estimated Wait:</strong> <span class="text-primary fw-bold">{{ tracked_token.estimated_wait_display }}</span></div>
+                    </div>
+                    {% if tracked_token.pause_reason %}
+                    <div class="alert alert-warning py-2 small mb-3">
+                        <strong>Queue Paused Notice:</strong> {{ tracked_token.pause_reason }}
+                    </div>
+                    {% endif %}
+                    <h3 class="h6 fw-bold mb-2">Status Timeline</h3>
+                    <ul class="list-group list-group-flush small">
+                        {% for ev in tracked_token.events %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
+                            <span>
+                                <strong>{{ ev.to_status }}</strong>
+                                {% if ev.from_status %}<span class="text-muted">(from {{ ev.from_status }})</span>{% endif %}
+                                {% if ev.notes %}<br><span class="text-muted">{{ ev.notes }}</span>{% endif %}
+                            </span>
+                            <span class="text-muted text-nowrap">{{ ev.occurred_at }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Right: Isolated Optional Patient Account Portal -->
+        <div class="col-lg-6">
+            {% if patient_account %}
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white border-0 pt-4 pb-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h2 class="h5 fw-bold text-primary mb-0">Patient Account: {{ patient_account.display_name }}</h2>
+                        <small class="text-muted">{{ patient_account.email }} · Isolated from Hospital Staff Auth</small>
+                    </div>
+                    <form method="POST" action="{{ url_for('patient.patient_account_logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Sign Out</button>
+                    </form>
+                </div>
+                <div class="card-body">
+                    <h3 class="h6 fw-bold mb-2">Request Online Token (Open Published Queues)</h3>
+                    {% if open_queues %}
+                    <form method="POST" action="{{ url_for('patient.patient_account_request_token') }}" class="row g-2 align-items-end mb-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold mb-1" for="patientQueueSelect">Select Open Queue</label>
+                            <select id="patientQueueSelect" name="queue_id" class="form-select form-select-sm" required>
+                                {% for oq in open_queues %}
+                                <option value="{{ oq.id }}">{{ oq.hospital.name }} — {{ oq.name }} ({{ oq.queue_type }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold">Get Token</button>
+                        </div>
+                    </form>
+                    {% else %}
+                    <div class="alert alert-light border small mb-4">No open published queues are accepting self-check-in tokens right now.</div>
+                    {% endif %}
+
+                    <h3 class="h6 fw-bold mb-2">Your Linked Queue Tokens ({{ account_tickets|length }})</h3>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr><th>Token</th><th>Queue</th><th>Status</th><th>Est. Wait</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for t in account_tickets %}
+                                <tr>
+                                    <td class="fw-bold">{{ t.token_number }}</td>
+                                    <td>{{ t.queue_name }}</td>
+                                    <td><span class="badge bg-secondary">{{ t.status }}</span></td>
+                                    <td>{{ t.estimated_wait_display }}</td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="4" class="text-center text-muted py-3">No linked queue tokens yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white border-0 pt-4 pb-2">
+                    <h2 class="h5 fw-bold text-primary mb-0">Optional Patient Account Sign-In</h2>
+                    <small class="text-muted">Public queue browsing never requires an account. Hospital staff `/register` remains disabled.</small>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="{{ url_for('patient.patient_account_login') }}" class="row g-2 mb-4 pb-3 border-bottom">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1" for="paLoginEmail">Email</label>
+                            <input id="paLoginEmail" name="email" type="email" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1" for="paLoginPass">Password</label>
+                            <input id="paLoginPass" name="password" type="password" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-outline-primary btn-sm w-100 fw-semibold">Sign In to Patient Account</button>
+                        </div>
+                    </form>
+
+                    <h3 class="h6 fw-bold mb-2">Create New Patient Account</h3>
+                    <form method="POST" action="{{ url_for('patient.patient_account_register') }}" class="row g-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1" for="paRegName">Display Name</label>
+                            <input id="paRegName" name="display_name" type="text" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1" for="paRegEmail">Email</label>
+                            <input id="paRegEmail" name="email" type="email" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1" for="paRegPass">Password (12+ chars, upper, lower, digit, special)</label>
+                            <input id="paRegPass" name="password" type="password" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">Create Patient Account</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

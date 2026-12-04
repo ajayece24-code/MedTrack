@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+
+{% block title %}{{ item.sku }} — {{ item.name }} | MedTrack{% endblock %}
+
+{% block content %}
+<div class="{{ 'py-2' if current_role_name == 'Viewer' else 'container py-5' }}">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="{{ 'h4' if current_role_name == 'Viewer' else 'h3' }} text-primary fw-bold mb-1">
+                <i class="bi bi-box-seam me-2"></i>{{ item.sku }} — {{ item.name }}
+            </h1>
+            <p class="text-muted mb-0">
+                Current Stock:
+                <span class="badge bg-{{ 'danger' if item.quantity <= item.minimum_stock else ('warning text-dark' if item.is_low_stock else 'success') }} fs-6">
+                    {{ item.quantity }} {{ item.unit }}
+                </span>
+                {% if item.department %} • Department: <strong>{{ item.department.name }}</strong>{% endif %}
+                {% if item.vendor %}
+                    • Supplier:
+                    {% if current_role_name == 'Viewer' %}
+                        <strong>{{ item.vendor.name }}</strong>
+                    {% else %}
+                        <a href="{{ url_for('inventory.vendor_detail', vendor_id=item.vendor.id) }}">{{ item.vendor.name }}</a>
+                    {% endif %}
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('inventory.inventory_transactions', q=item.sku) }}" class="btn btn-outline-secondary btn-sm">📜 Full Ledger</a>
+            <a href="{{ url_for('inventory.inventory_list') }}" class="btn btn-outline-primary btn-sm">← All Inventory</a>
+        </div>
+    </div>
+
+    {% if not can_manage_inventory and not can_consume_inventory %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h2 class="h5 fw-bold mb-0"><i class="bi bi-info-circle text-primary me-2"></i>Item Specifications &amp; Stock Policy</h2>
+                <span class="badge bg-secondary">Read-Only View</span>
+            </div>
+            <div class="row g-3 small">
+                <div class="col-md-3 col-6">
+                    <div class="p-2 bg-light rounded border h-100">
+                        <div class="text-muted">Category</div>
+                        <div class="fw-semibold">{{ item.category or "—" }}</div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="p-2 bg-light rounded border h-100">
+                        <div class="text-muted">Min / Reorder Level</div>
+                        <div class="fw-semibold">{{ item.minimum_stock }} / {{ item.reorder_level }} {{ item.unit }}</div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="p-2 bg-light rounded border h-100">
+                        <div class="text-muted">Unit Price</div>
+                        <div class="fw-semibold">{{ "$%.2f"|format(item.purchase_price) if item.purchase_price is not none else "—" }}</div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="p-2 bg-light rounded border h-100">
+                        <div class="text-muted">Expiry Date</div>
+                        <div class="fw-semibold">{{ item.expiry_date.isoformat() if item.expiry_date else "N/A" }}</div>
+                    </div>
+                </div>
+            </div>
+            {% if item.notes %}
+            <div class="mt-3 small text-muted"><strong>Notes:</strong> {{ item.notes }}</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if alerts.low_stock or alerts.expired or alerts.expiring_soon %}
+    <div class="alert alert-warning mb-4">
+        {% for a in alerts.low_stock %}<div>📉 {{ a.message }}</div>{% endfor %}
+        {% for a in alerts.expired %}<div>⌛ {{ a.message }}</div>{% endfor %}
+        {% for a in alerts.expiring_soon %}<div>📅 {{ a.message }}</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="row g-4 mb-4">
+        {% if can_manage_inventory %}
+        <!-- Record Purchase -->
+        <div class="col-md-4">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold text-success mb-3">🛒 Record Purchase (+Stock)</h5>
+                    <form method="POST" action="{{ url_for('inventory.purchase_stock', item_id=item.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="p_qty">Quantity Purchased *</label>
+                            <input id="p_qty" type="number" min="1" name="quantity" class="form-control" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="p_price">Unit Price ($)</label>
+                            <input id="p_price" type="number" step="0.01" min="0" name="unit_price" class="form-control" value="{{ item.purchase_price if item.purchase_price is not none else '' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="p_vendor">Supplier</label>
+                            <select id="p_vendor" name="vendor_id" class="form-select">
+                                <option value="">Current / None</option>
+                                {% for v in vendors %}
+                                <option value="{{ v.id }}" {% if item.vendor_id == v.id %}selected{% endif %}>{{ v.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="p_exp">New Expiry Date</label>
+                            <input id="p_exp" type="date" name="expiry_date" class="form-control">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="p_ref">PO / Invoice #</label>
+                            <input id="p_ref" type="text" name="reference_number" class="form-control" placeholder="PO-2026-...">
+                        </div>
+                        <div class="mb-3">
+                            <input type="text" name="notes" class="form-control form-control-sm" placeholder="Purchase notes">
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">➕ Add Purchased Stock</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_consume_inventory %}
+        <!-- Record Consumption -->
+        <div class="col-md-4">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold text-danger mb-3">🔧 Record Consumption (-Stock)</h5>
+                    <form method="POST" action="{{ url_for('inventory.consume_stock', item_id=item.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="c_qty">Quantity Consumed *</label>
+                            <input id="c_qty" type="number" min="1" name="quantity" class="form-control" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="c_wo">Link Work Order (Optional)</label>
+                            <select id="c_wo" name="work_order_id" class="form-select">
+                                <option value="">None</option>
+                                {% for wo in work_orders %}
+                                <option value="{{ wo.id }}">{{ wo.work_order_number }} — {{ wo.title }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="c_ref">Requisition / Ticket #</label>
+                            <input id="c_ref" type="text" name="reference_number" class="form-control">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold" for="c_notes">Usage Notes</label>
+                            <input id="c_notes" type="text" name="notes" class="form-control" placeholder="Used during preventive maintenance">
+                        </div>
+                        <button type="submit" class="btn btn-danger w-100">➖ Record Consumption</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_manage_inventory %}
+        <!-- Stock Adjustment & Department Movement -->
+        <div class="col-md-4">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold text-primary mb-3">🔄 Update Stock / Move Dept</h5>
+                    <form method="POST" action="{{ url_for('inventory.adjust_stock', item_id=item.id) }}" class="mb-3 pb-3 border-bottom">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="a_qty">Exact New Quantity *</label>
+                            <input id="a_qty" type="number" name="new_quantity" class="form-control" value="{{ item.quantity }}" required>
+                        </div>
+                        <div class="mb-2">
+                            <input type="text" name="notes" class="form-control form-control-sm" placeholder="Audit count / adjustment reason *" required>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary btn-sm w-100">Update Stock Count</button>
+                    </form>
+
+                    <form method="POST" action="{{ url_for('inventory.move_stock', item_id=item.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="m_dept">Transfer to Department *</label>
+                            <select id="m_dept" name="to_department_id" class="form-select form-select-sm" required>
+                                <option value="">Select Department</option>
+                                {% for d in departments %}
+                                {% if d.id != item.department_id %}
+                                <option value="{{ d.id }}">{{ d.name }}</option>
+                                {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <input type="text" name="notes" class="form-control form-control-sm" placeholder="Movement / transfer notes">
+                        </div>
+                        <button type="submit" class="btn btn-outline-dark btn-sm w-100">🚚 Move Stock Allocation</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if can_manage_inventory %}
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3">⚙️ Item Metadata &amp; Thresholds</h5>
+            <form method="POST" action="{{ url_for('inventory.inventory_detail', item_id=item.id) }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold" for="ed_name">Item Name *</label>
+                    <input id="ed_name" type="text" name="name" class="form-control" value="{{ item.name }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold" for="ed_cat">Category</label>
+                    <select id="ed_cat" name="category" class="form-select">
+                        <option value="">None</option>
+                        {% for cat in INVENTORY_CATEGORIES %}
+                        <option value="{{ cat }}" {% if item.category == cat %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold" for="ed_unit">Unit</label>
+                    <select id="ed_unit" name="unit" class="form-select">
+                        {% for u in INVENTORY_UNITS %}
+                        <option value="{{ u }}" {% if item.unit == u %}selected{% endif %}>{{ u }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold" for="ed_vendor">Supplier</label>
+                    <select id="ed_vendor" name="vendor_id" class="form-select">
+                        <option value="">None</option>
+                        {% for v in vendors %}
+                        <option value="{{ v.id }}" {% if item.vendor_id == v.id %}selected{% endif %}>{{ v.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold" for="ed_min">Min Stock</label>
+                    <input id="ed_min" type="number" min="0" name="minimum_stock" class="form-control" value="{{ item.minimum_stock }}" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold" for="ed_reord">Reorder Level</label>
+                    <input id="ed_reord" type="number" min="0" name="reorder_level" class="form-control" value="{{ item.reorder_level }}" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold" for="ed_price">Price ($)</label>
+                    <input id="ed_price" type="number" step="0.01" min="0" name="purchase_price" class="form-control" value="{{ item.purchase_price if item.purchase_price is not none else '' }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold" for="ed_exp">Expiry Date</label>
+                    <input id="ed_exp" type="date" name="expiry_date" class="form-control" value="{{ item.expiry_date.isoformat() if item.expiry_date else '' }}">
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">💾 Save Item Details</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Item Transaction History -->
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">📜 Stock Transaction &amp; Movement History</h4>
+            {% if transactions %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Type</th>
+                            <th>Delta</th>
+                            <th>Before → After</th>
+                            <th>Department Movement</th>
+                            <th>Ref #</th>
+                            <th>User</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tx in transactions %}
+                        <tr>
+                            <td>{{ tx.created_at.strftime('%Y-%m-%d %H:%M') if tx.created_at else '—' }}</td>
+                            <td><span class="badge bg-secondary">{{ tx.transaction_type }}</span></td>
+                            <td class="fw-bold text-{{ 'success' if tx.quantity_change > 0 else ('danger' if tx.quantity_change < 0 else 'muted') }}">
+                                {{ "%+d"|format(tx.quantity_change) }}
+                            </td>
+                            <td>{{ tx.quantity_before }} → {{ tx.quantity_after }}</td>
+                            <td>
+                                {% if tx.from_department or tx.to_department %}
+                                {{ tx.from_department.name if tx.from_department else '—' }} → {{ tx.to_department.name if tx.to_department else '—' }}
+                                {% else %}—{% endif %}
+                            </td>
+                            <td>{{ tx.reference_number or '—' }}</td>
+                            <td>{{ tx.performed_by_user.username if tx.performed_by_user else 'System' }}</td>
+                            <td>{{ tx.notes or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No stock transactions recorded yet.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

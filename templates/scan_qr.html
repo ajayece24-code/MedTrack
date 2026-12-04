@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}MedTrack | Scan Equipment QR{% endblock %}
+
+{% block head_extra %}
+<script src="https://unpkg.com/html5-qrcode" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <div class="card shadow border-0">
+                <div class="card-body p-4 p-md-5">
+                    <h1 class="h3 text-primary fw-bold mb-2">📷 Scan Equipment QR Code</h1>
+                    <p class="text-muted mb-4">
+                        Use your device camera or enter a QR token / Equipment ID to open asset details immediately.
+                    </p>
+
+                    <div id="qr-reader" class="border rounded bg-light p-3 text-center mb-4">
+                        <p class="text-muted small mb-2">Camera scanner initializes automatically when camera access is granted.</p>
+                        <div id="qr-reader-viewport"></div>
+                    </div>
+
+                    <form method="POST" action="{{ url_for('scan_qr') }}" id="qrScanForm">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="qr_input">QR Code URL, Token, or Equipment ID</label>
+                            <input id="qr_input" type="text" name="qr_input" class="form-control"
+                                   placeholder="Paste scanned URL, QR token, or Equipment ID" required>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Dashboard</a>
+                            <button type="submit" class="btn btn-primary">🔍 Open Asset</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scan_qr.js') }}" defer></script>
+{% endblock %}

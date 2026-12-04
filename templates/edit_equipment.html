@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}MedTrack | Edit Equipment{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card form-card shadow">
+        <div class="card-body p-5">
+            <div class="text-center mb-4">
+                <h1 class="page-title">✏️ Edit Equipment</h1>
+                <p class="text-muted">Update hospital equipment information</p>
+            </div>
+
+            {% if error %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('edit_equipment', equipment_id=equipment.equipment_code) }}" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="equipment_id">Equipment ID</label>
+                        <input id="equipment_id" type="text" class="form-control" value="{{ equipment.equipment_code }}" readonly>
+                        <small class="text-muted">Equipment ID cannot be changed.</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="equipment_name">Equipment Name *</label>
+                        <input id="equipment_name" type="text" name="equipment_name" class="form-control" value="{{ equipment.name }}" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="category_id">Category</label>
+                        <select id="category_id" name="category_id" class="form-select">
+                            <option value="">Select Category</option>
+                            {% for cat in categories|default([]) %}
+                            <option value="{{ cat.id }}" {% if equipment.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="department">Department *</label>
+                        <select id="department" name="department" class="form-select" required>
+                            <option value="">Select Department</option>
+                            {% for dept in available_departments|default(DEPARTMENTS) %}
+                            <option value="{{ dept }}" {% if equipment.department_name == dept %}selected{% endif %}>{{ dept }}</option>
+                            {% endfor %}
+                            {% if equipment.department_name and equipment.department_name not in (available_departments|default(DEPARTMENTS)) %}
+                            <option value="{{ equipment.department_name }}" selected>{{ equipment.department_name }}</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="location_id">Location</label>
+                        <select id="location_id" name="location_id" class="form-select">
+                            <option value="">Unassigned</option>
+                            {% for loc in locations|default([]) %}
+                            <option value="{{ loc.id }}" {% if equipment.location_id == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="manufacturer">Manufacturer</label>
+                        <input id="manufacturer" type="text" name="manufacturer" class="form-control" value="{{ equipment.manufacturer or '' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="model_number">Model Number</label>
+                        <input id="model_number" type="text" name="model_number" class="form-control" value="{{ equipment.model_number or '' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="serial_number">Serial Number</label>
+                        <input id="serial_number" type="text" name="serial_number" class="form-control" value="{{ equipment.serial_number or '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="supplier">Supplier / Vendor</label>
+                        <input id="supplier" type="text" name="supplier" list="vendorOptions" class="form-control" value="{{ equipment.supplier_name or '' }}">
+                        <datalist id="vendorOptions">
+                            {% for v in vendors|default([]) %}
+                            <option value="{{ v.name }}"></option>
+                            {% endfor %}
+                        </datalist>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="purchase_date">Purchase Date</label>
+                        <input id="purchase_date" type="date" name="purchase_date" class="form-control"
+                               value="{{ equipment.purchase_date.isoformat() if equipment.purchase_date else '' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="purchase_cost">Purchase Cost</label>
+                        <input id="purchase_cost" type="number" step="0.01" min="0" name="purchase_cost" class="form-control"
+                               value="{{ equipment.purchase_cost if equipment.purchase_cost is not none else '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="warranty_start_date">Warranty Start Date</label>
+                        <input id="warranty_start_date" type="date" name="warranty_start_date" class="form-control"
+                               value="{{ equipment.warranty_start_date.isoformat() if equipment.warranty_start_date else '' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="warranty_expiry_date">Warranty Expiry Date</label>
+                        <input id="warranty_expiry_date" type="date" name="warranty_expiry_date" class="form-control"
+                               value="{{ equipment.warranty_expiry_date.isoformat() if equipment.warranty_expiry_date else '' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="installation_date">Installation Date</label>
+                        <input id="installation_date" type="date" name="installation_date" class="form-control"
+                               value="{{ equipment.installation_date.isoformat() if equipment.installation_date else '' }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="condition">Equipment Condition</label>
+                        <select id="condition" name="condition" class="form-select">
+                            {% for cond in CONDITIONS %}
+                            <option value="{{ cond }}" {% if (equipment.condition or 'Good') == cond %}selected{% endif %}>{{ cond }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="status">Operational Status *</label>
+                        <select id="status" name="status" class="form-select" required>
+                            {% for st in STATUSES %}
+                            <option value="{{ st }}" {% if equipment.status == st %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="maintenance_frequency">Maintenance Frequency</label>
+                        <select id="maintenance_frequency" name="maintenance_frequency" class="form-select">
+                            <option value="">Select Frequency</option>
+                            {% for freq_label, _days in MAINTENANCE_FREQUENCIES %}
+                            <option value="{{ freq_label }}" {% if equipment.maintenance_frequency == freq_label %}selected{% endif %}>{{ freq_label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="last_maintenance_date">Last Maintenance Date</label>
+                        <input id="last_maintenance_date" type="date" name="last_maintenance_date" class="form-control"
+                               value="{{ equipment.last_maintenance_date_str or '' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="maintenance_date">Next Maintenance Date</label>
+                        <input id="maintenance_date" type="date" name="maintenance_date" class="form-control"
+                               value="{{ equipment.maintenance_date_str or '' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="equipment_image">Replace Equipment Image</label>
+                        <input id="equipment_image" type="file" name="equipment_image" class="form-control" accept="image/*">
+                        {% if equipment.image_path %}
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="checkbox" name="remove_image" value="1" id="remove_image">
+                            <label class="form-check-label small text-muted" for="remove_image">Remove current image</label>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="calibration_frequency">Calibration Frequency</label>
+                        <select id="calibration_frequency" name="calibration_frequency" class="form-select">
+                            <option value="">Not Scheduled</option>
+                            {% for freq_label, _days in MAINTENANCE_FREQUENCIES %}
+                            <option value="{{ freq_label }}" {% if equipment.calibration_frequency == freq_label %}selected{% endif %}>{{ freq_label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" for="next_calibration_date">Next Calibration Date</label>
+                        <input id="next_calibration_date" type="date" name="next_calibration_date" class="form-control"
+                               value="{{ equipment.next_calibration_date.isoformat() if equipment.next_calibration_date else '' }}">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="is_safety_critical" value="1" id="is_safety_critical"
+                                   {% if equipment.is_safety_critical %}checked{% endif %}>
+                            <label class="form-check-label fw-semibold text-danger" for="is_safety_critical">
+                                ⚠️ Safety-Critical Equipment
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-semibold" for="description">Description</label>
+                        <textarea id="description" name="description" class="form-control" rows="2">{{ equipment.description or '' }}</textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-semibold" for="maintenance_notes">Maintenance Notes</label>
+                        <textarea id="maintenance_notes" name="maintenance_notes" class="form-control" rows="2"
+                                  placeholder="Enter maintenance details">{{ equipment.maintenance_notes or '' }}</textarea>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between mt-4">
+                    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Cancel</a>
+                    <button type="submit" class="btn btn-primary">💾 Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

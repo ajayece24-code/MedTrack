@@ -1,0 +1,388 @@
+{% extends "base.html" %}
+
+{% block title %}Live Queue Management | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-lg-5">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <h1 class="text-primary fw-bold mb-1">🎫 Live Patient Queue Management</h1>
+            <p class="text-muted mb-0">
+                Manage operational service queues, active counters, token lifecycle transitions, and transfers for
+                <strong>{{ hospital.name }}</strong> ({{ hospital.code }}).
+                {% if is_dept_scoped %}<span class="badge bg-info text-dark ms-1">Department-Scoped Access</span>{% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('patient.live_queue', hospital_id=hospital.id) }}" class="btn btn-outline-primary btn-sm">
+                View Public Live Queue
+            </a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-sm">← Back to Dashboard</a>
+        </div>
+    </div>
+
+    {% if all_hospitals %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <form method="GET" action="{{ url_for('queue_admin.console') }}" class="d-flex align-items-center gap-2">
+                <label class="form-label fw-semibold mb-0" for="queueHospSwitch">Managing Hospital:</label>
+                <select id="queueHospSwitch" name="hospital_id" class="form-select form-select-sm" style="width: auto;">
+                    {% for h in all_hospitals %}
+                    <option value="{{ h.id }}" {% if h.id == hospital.id %}selected{% endif %}>{{ h.name }} ({{ h.code }})</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary">Switch</button>
+            </form>
+            <small class="text-muted">All queue operations &amp; status updates are audit-logged and scoped by hospital/department.</small>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if issued_flash %}
+    <div class="alert alert-success border-start border-4 border-success shadow-sm mb-4" role="alert">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold mb-1">✅ Token Issued — One-Time Private Receipt</h5>
+                <p class="mb-0">
+                    Token: <strong class="fs-5">{{ issued_flash.token_number }}</strong> |
+                    Access Code: <code class="fs-5 fw-bold text-dark bg-white px-2 py-1 rounded border">{{ issued_flash.access_code }}</code> |
+                    Queue: <strong>{{ issued_flash.queue_name }}</strong> ({{ issued_flash.priority_level }}, {{ issued_flash.operating_date }})
+                </p>
+                <small class="text-muted">Share this token number and private access code with the patient for `/queue/track`. The access code is hashed in the database and cannot be retrieved again.</small>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <!-- Left Column: Queue Roster + Create Queue -->
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white border-0 pt-3 pb-2 d-flex justify-content-between align-items-center">
+                    <h2 class="h6 fw-bold mb-0">Authorized Service Queues ({{ queue_cards|length }})</h2>
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for item in queue_cards %}
+                    {% set q = item.queue %}
+                    {% set est = item.estimate %}
+                    <a href="{{ url_for('queue_admin.console', hospital_id=hospital.id, queue_id=q.id) }}"
+                       class="list-group-item list-group-item-action {% if selected_queue and selected_queue.id == q.id %}active{% endif %}">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <div class="fw-bold">{{ q.name }}</div>
+                                <small class="{% if selected_queue and selected_queue.id == q.id %}text-white-50{% else %}text-muted{% endif %}">
+                                    {{ q.queue_code }} · {{ q.queue_type }}
+                                    {% if q.department %} · {{ q.department.name }}{% endif %}
+                                </small>
+                            </div>
+                            <span class="badge {% if q.status == 'Open' %}bg-success{% elif q.status == 'Paused' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                {{ q.status }}
+                            </span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2 small">
+                            <span>Waiting: <strong>{{ est.waiting_count }}</strong> · Serving: <strong>{{ est.serving_count }}</strong></span>
+                            <span>Est: <strong>{{ est.estimated_wait_label }}</strong></span>
+                        </div>
+                    </a>
+                    {% else %}
+                    <div class="list-group-item text-muted small py-4 text-center">
+                        No authorized queues created yet for your scope.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-0 pt-3 pb-2">
+                    <h2 class="h6 fw-bold mb-0">➕ Create Service Queue</h2>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="{{ url_for('queue_admin.create_queue') }}" class="row g-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1" for="newQueueName">Queue Name</label>
+                            <input id="newQueueName" name="name" type="text" class="form-control form-control-sm" required placeholder="e.g. Cardiology Consultation Queue">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1" for="newQueueCode">Queue Code</label>
+                            <input id="newQueueCode" name="queue_code" type="text" class="form-control form-control-sm" required placeholder="e.g. Q-CARD">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1" for="newQueueType">Queue Type</label>
+                            <select id="newQueueType" name="queue_type" class="form-select form-select-sm" required>
+                                {% for qt in queue_types %}
+                                <option value="{{ qt }}">{{ qt }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1" for="newQueueDept">Department</label>
+                            <select id="newQueueDept" name="department_id" class="form-select form-select-sm" {% if is_dept_scoped %}required{% endif %}>
+                                {% if not is_dept_scoped %}<option value="">Hospital-Wide / General OPD</option>{% endif %}
+                                {% for d in departments %}
+                                <option value="{{ d.id }}">{{ d.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-8">
+                            <label class="form-label small fw-semibold mb-1" for="newQueueSvc">Linked Service (Optional)</label>
+                            <select id="newQueueSvc" name="medical_service_id" class="form-select form-select-sm">
+                                <option value="">None</option>
+                                {% for s in services %}
+                                <option value="{{ s.id }}">{{ s.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold mb-1" for="newQueueCounters">Counters</label>
+                            <input id="newQueueCounters" name="active_counters" type="number" min="1" max="50" value="1" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-12">
+                            <input name="operating_hours_summary" type="text" class="form-control form-control-sm" placeholder="Hours e.g. Mon-Sat 08:30-16:30">
+                        </div>
+                        <div class="col-12 form-check ms-1 mt-2">
+                            <input class="form-check-input" type="checkbox" id="newQueuePublished" name="is_published" checked>
+                            <label class="form-check-label small" for="newQueuePublished">Publish queue counters publicly (anonymous counts only)</label>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">Create &amp; Open Queue</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Selected Queue Workbench -->
+        <div class="col-lg-8">
+            {% if selected_queue %}
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                        <div>
+                            <span class="badge {% if selected_queue.status == 'Open' %}bg-success{% elif selected_queue.status == 'Paused' %}bg-warning text-dark{% else %}bg-secondary{% endif %} mb-1">
+                                {{ selected_queue.status }}
+                            </span>
+                            <span class="badge bg-light text-dark border mb-1">{{ selected_queue.queue_type }}</span>
+                            {% if selected_queue.is_demo %}<span class="badge bg-info text-dark mb-1">[DEMO]</span>{% endif %}
+                            <h2 class="h4 fw-bold text-primary mb-0">{{ selected_queue.name }}</h2>
+                            <small class="text-muted">
+                                Code: <strong>{{ selected_queue.queue_code }}</strong> ·
+                                Active Counters: <strong>{{ selected_queue.active_counters }}</strong>
+                                {% if selected_queue.department %} · Dept: <strong>{{ selected_queue.department.name }}</strong>{% endif %}
+                                {% if selected_queue.pause_reason and selected_queue.status == 'Paused' %} · Pause Reason: <em>{{ selected_queue.pause_reason }}</em>{% endif %}
+                            </small>
+                        </div>
+                        <form method="POST" action="{{ url_for('queue_admin.call_next', queue_id=selected_queue.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-success fw-bold" {% if selected_queue.status != 'Open' %}disabled{% endif %}>
+                                📣 Call Next Eligible Token
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Issue New Token Form -->
+                    <div class="bg-light rounded p-3 mb-3 border">
+                        <form method="POST" action="{{ url_for('queue_admin.issue_token', queue_id=selected_queue.id) }}" class="row g-2 align-items-end">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="issuePriority">Priority</label>
+                                <select id="issuePriority" name="priority_level" class="form-select form-select-sm">
+                                    {% for p in priority_levels %}
+                                    <option value="{{ p }}">{{ p }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1" for="issueNotes">Desk Note (Internal Only)</label>
+                                <input id="issueNotes" name="notes" type="text" class="form-control form-control-sm" placeholder="Optional counter / triage note">
+                            </div>
+                            <div class="col-md-2">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="issueAutoCheckin" name="auto_check_in" checked>
+                                    <label class="form-check-label small" for="issueAutoCheckin">Waiting</label>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold" {% if selected_queue.status != 'Open' %}disabled{% endif %}>
+                                    🎫 Issue New Token
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Queue Operational State Control -->
+                    <form method="POST" action="{{ url_for('queue_admin.update_queue_state', queue_id=selected_queue.id) }}" class="row g-2 align-items-end">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="is_published_present" value="1">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="queueStatusSelect">Queue State</label>
+                            <select id="queueStatusSelect" name="status" class="form-select form-select-sm">
+                                {% for qs in queue_statuses %}
+                                <option value="{{ qs }}" {% if selected_queue.status == qs %}selected{% endif %}>{{ qs }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1" for="queueCounterInput">Counters</label>
+                            <input id="queueCounterInput" name="active_counters" type="number" min="1" max="50" value="{{ selected_queue.active_counters }}" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="queuePauseReason">Pause / Notice Reason</label>
+                            <input id="queuePauseReason" name="pause_reason" type="text" value="{{ selected_queue.pause_reason or '' }}" class="form-control form-control-sm" placeholder="e.g. Shift handover / Calibration break">
+                        </div>
+                        <div class="col-md-3 d-flex align-items-center justify-content-between gap-2">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="queuePublishedChk" name="is_published" {% if selected_queue.is_published %}checked{% endif %}>
+                                <label class="form-check-label small" for="queuePublishedChk">Published</label>
+                            </div>
+                            <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">Update</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Active Tokens Table -->
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white border-0 pt-3 pb-2 d-flex justify-content-between align-items-center">
+                    <h3 class="h6 fw-bold mb-0">Active Tokens ({{ active_tickets|length }})</h3>
+                    <small class="text-muted">Historical 30d rush samples: {{ rush_summary.sample_size }}</small>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Token</th>
+                                <th>Priority</th>
+                                <th>Status</th>
+                                <th>Issued (UTC)</th>
+                                <th class="text-end">State Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for t in active_tickets %}
+                            <tr>
+                                <td class="fw-bold">{{ t.token_number }}</td>
+                                <td>
+                                    <span class="badge {% if t.priority_level == 'Emergency' %}bg-danger{% elif t.priority_level == 'Priority' %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}">
+                                        {{ t.priority_level }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge {% if t.status == 'In Service' %}bg-primary{% elif t.status == 'Called' %}bg-success{% else %}bg-secondary{% endif %}">
+                                        {{ t.status }}
+                                    </span>
+                                </td>
+                                <td class="text-muted">{{ t.issued_at.strftime('%H:%M') if t.issued_at else '' }}</td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                                        {% if t.status == 'Token Issued' %}
+                                        <form method="POST" action="{{ url_for('queue_admin.ticket_transition', ticket_id=t.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="to_status" value="Checked In">
+                                            <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-2">Check In</button>
+                                        </form>
+                                        {% endif %}
+                                        {% if t.status in ['Token Issued', 'Checked In'] %}
+                                        <form method="POST" action="{{ url_for('queue_admin.ticket_transition', ticket_id=t.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="to_status" value="Waiting">
+                                            <button type="submit" class="btn btn-outline-info btn-sm py-0 px-2">Mark Waiting</button>
+                                        </form>
+                                        {% endif %}
+                                        {% if t.status in ['Token Issued', 'Checked In', 'Waiting'] %}
+                                        <form method="POST" action="{{ url_for('queue_admin.ticket_transition', ticket_id=t.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="to_status" value="Called">
+                                            <button type="submit" class="btn btn-outline-success btn-sm py-0 px-2">Call</button>
+                                        </form>
+                                        {% endif %}
+                                        {% if t.status == 'Called' %}
+                                        <form method="POST" action="{{ url_for('queue_admin.ticket_transition', ticket_id=t.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="to_status" value="In Service">
+                                            <button type="submit" class="btn btn-primary btn-sm py-0 px-2">Start Service</button>
+                                        </form>
+                                        {% endif %}
+                                        {% if t.status == 'In Service' %}
+                                        <form method="POST" action="{{ url_for('queue_admin.ticket_transition', ticket_id=t.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="to_status" value="Completed">
+                                            <button type="submit" class="btn btn-success btn-sm py-0 px-2">Complete</button>
+                                        </form>
+                                        {% endif %}
+                                        {% if t.status in ['Token Issued', 'Checked In', 'Waiting', 'Called'] %}
+                                        <form method="POST" action="{{ url_for('queue_admin.ticket_transition', ticket_id=t.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="to_status" value="No Show">
+                                            <button type="submit" class="btn btn-outline-warning btn-sm py-0 px-2">No Show</button>
+                                        </form>
+                                        {% endif %}
+                                        <form method="POST" action="{{ url_for('queue_admin.ticket_transition', ticket_id=t.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="to_status" value="Cancelled">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Cancel</button>
+                                        </form>
+                                    </div>
+                                    {% if open_transfer_targets and t.status in ['Token Issued', 'Checked In', 'Waiting', 'Called'] %}
+                                    <form method="POST" action="{{ url_for('queue_admin.ticket_transfer', ticket_id=t.id) }}" class="d-inline-flex gap-1 mt-1">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <select name="target_queue_id" class="form-select form-select-sm py-0" style="width: auto;" aria-label="Transfer queue for {{ t.token_number }}">
+                                            {% for tq in open_transfer_targets %}
+                                            <option value="{{ tq.id }}">{{ tq.queue_code }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2">Transfer</button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="5" class="text-center text-muted py-4">No active tokens in this queue right now.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Recently Completed / Closed Tokens -->
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-0 pt-3 pb-2">
+                    <h3 class="h6 fw-bold mb-0">Recent Closed / Completed Tokens</h3>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Token</th>
+                                <th>Priority</th>
+                                <th>Outcome</th>
+                                <th>Operating Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for t in recent_tickets %}
+                            <tr>
+                                <td class="fw-semibold">{{ t.token_number }}</td>
+                                <td>{{ t.priority_level }}</td>
+                                <td><span class="badge bg-light text-dark border">{{ t.status }}</span></td>
+                                <td class="text-muted">{{ t.operating_date.isoformat() if t.operating_date else '' }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="4" class="text-center text-muted py-3">No recent completed tokens yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% else %}
+            <div class="card shadow-sm border-0">
+                <div class="card-body text-center py-5 text-muted">
+                    Create a service queue on the left to start issuing and managing patient tokens.
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

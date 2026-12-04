@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Equipment Assignments | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    {% set active_tab = 'assignments' %}
+    {% include "hospital/_nav.html" %}
+
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">📍 Assign Equipment to Department &amp; Location</h4>
+            <form method="POST" action="{{ url_for('hospital_admin.assign_equipment_location') }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="assignEq">Equipment</label>
+                    <select id="assignEq" name="equipment_code" class="form-select" required>
+                        <option value="">Select Equipment</option>
+                        {% for eq in equipment_items %}
+                        <option value="{{ eq.equipment_code }}">{{ eq.equipment_code }} — {{ eq.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="assignDept">Department</label>
+                    <select id="assignDept" name="department_id" class="form-select" required>
+                        <option value="">Select Department</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="assignLoc">Physical Location</label>
+                    <select id="assignLoc" name="location_id" class="form-select">
+                        <option value="">None / Unassigned</option>
+                        {% for loc in locations %}
+                        <option value="{{ loc.id }}">{{ loc.name }}{% if loc.display_building %} ({{ loc.display_building }}){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="assignUser">Custodian</label>
+                    <select id="assignUser" name="assigned_to_user_id" class="form-select">
+                        <option value="">Optional</option>
+                        {% for u in users %}
+                        <option value="{{ u.id }}">{{ u.username }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-9">
+                    <input type="text" name="notes" class="form-control" placeholder="Assignment notes (optional)">
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-primary">📍 Assign Equipment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('hospital_admin.assignments') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-9">
+                    <label class="form-label fw-semibold" for="assignSearch">🔍 Search Equipment</label>
+                    <input id="assignSearch" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search by equipment ID or name...">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+                    <a href="{{ url_for('hospital_admin.assignments', hospital_id=hospital.id) }}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3">Current Equipment Placements</h5>
+            {% if equipment_items %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>ID</th>
+                            <th>Equipment</th>
+                            <th>Department</th>
+                            <th>Current Location</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for eq in equipment_items %}
+                        <tr>
+                            <td><a href="{{ url_for('equipment_details', equipment_id=eq.equipment_code) }}">{{ eq.equipment_code }}</a></td>
+                            <td class="fw-semibold">{{ eq.name }}</td>
+                            <td>{{ eq.department_name }}</td>
+                            <td>
+                                {% if eq.location %}
+                                    {{ eq.location.name }}
+                                    <small class="text-muted">({{ eq.location.display_building or "—" }}{% if eq.location.display_floor %}, {{ eq.location.display_floor }}{% endif %})</small>
+                                {% else %}
+                                    <span class="text-muted">Unassigned</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ eq.status }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'hospital_admin.assignments', 'page', {'hospital_id': hospital.id, 'q': search_query}) }}
+            {% else %}
+            <div class="alert alert-info mb-0">No equipment found.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3">Recent Assignment History</h5>
+            {% if recent_assignments %}
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Equipment</th>
+                            <th>Department</th>
+                            <th>Location</th>
+                            <th>Custodian</th>
+                            <th>Assigned At</th>
+                            <th>Returned At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for a in recent_assignments %}
+                        <tr>
+                            <td>{{ a.equipment.equipment_code }}</td>
+                            <td>{{ a.department.name }}</td>
+                            <td>{{ a.location.name if a.location else "—" }}</td>
+                            <td>{{ a.assigned_to_user.username if a.assigned_to_user else "—" }}</td>
+                            <td>{{ a.assigned_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td>{{ a.returned_at.strftime('%Y-%m-%d %H:%M') if a.returned_at else "Active" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info mb-0">No assignment history recorded yet.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

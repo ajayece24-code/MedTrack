@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Buildings & Floors | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    {% set active_tab = 'buildings' %}
+    {% include "hospital/_nav.html" %}
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">🏗️ Add Building</h4>
+                    <form method="POST" action="{{ url_for('hospital_admin.create_building') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="bCode">Code</label>
+                                <input id="bCode" type="text" name="code" class="form-control" placeholder="BLDG-A" required>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold" for="bName">Building Name</label>
+                                <input id="bName" type="text" name="name" class="form-control" placeholder="Main Surgical Block" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="bDesc">Description</label>
+                                <input id="bDesc" type="text" name="description" class="form-control" placeholder="Optional notes">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary mt-3">➕ Add Building</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow border-0 h-100">
+                <div class="card-body p-4">
+                    <h4 class="fw-bold mb-3">🪜 Add Floor to Building</h4>
+                    <form method="POST" action="{{ url_for('hospital_admin.create_floor') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="floorBuilding">Building</label>
+                                <select id="floorBuilding" name="building_id" class="form-select" required>
+                                    <option value="">Select Building</option>
+                                    {% for b in all_buildings %}
+                                    <option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="floorNum">Floor #</label>
+                                <input id="floorNum" type="text" name="floor_number" class="form-control" placeholder="G, 1, 2" required>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold" for="floorName">Floor Name</label>
+                                <input id="floorName" type="text" name="name" class="form-control" placeholder="Ground Floor / ICU Wing" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success mt-3">➕ Add Floor</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('hospital_admin.buildings') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold" for="bSearch">🔍 Search Buildings</label>
+                    <input id="bSearch" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search by building code or name...">
+                </div>
+                <div class="col-md-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+                    <a href="{{ url_for('hospital_admin.buildings', hospital_id=hospital.id) }}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            {% if buildings %}
+                {% for b in buildings %}
+                <div class="border rounded p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div>
+                            <span class="badge bg-dark me-2">{{ b.code }}</span>
+                            <strong class="fs-5">{{ b.name }}</strong>
+                            {% if not b.is_active %}<span class="badge bg-secondary ms-2">Inactive</span>{% endif %}
+                            {% if b.description %}<div class="text-muted small">{{ b.description }}</div>{% endif %}
+                        </div>
+                        <form method="POST" action="{{ url_for('hospital_admin.delete_building', building_id=b.id) }}" data-confirm="Delete building {{ b.name }}?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">🗑️ Delete Building</button>
+                        </form>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        {% if b.floors %}
+                            {% for f in b.floors %}
+                            <div class="badge bg-light text-dark border d-inline-flex align-items-center gap-2 p-2">
+                                <span>Floor {{ f.floor_number }}: {{ f.name }}</span>
+                                <form method="POST" action="{{ url_for('hospital_admin.delete_floor', floor_id=f.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                    <button type="submit" class="btn-close" style="font-size: 0.6rem;" aria-label="Delete floor"></button>
+                                </form>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <span class="text-muted small">No floors registered yet.</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+                {{ render_pagination(pagination, 'hospital_admin.buildings', 'page', {'hospital_id': hospital.id, 'q': search_query}) }}
+            {% else %}
+                <div class="alert alert-info mb-0">No buildings registered for this hospital yet.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import render_pagination %}
+
+{% block title %}Locations | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    {% set active_tab = 'locations' %}
+    {% include "hospital/_nav.html" %}
+
+    <div class="card shadow border-0 mb-4">
+        <div class="card-body p-4">
+            <h4 class="fw-bold mb-3">➕ Add Location</h4>
+            <form method="POST" action="{{ url_for('hospital_admin.create_location') }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="locName">Location Name</label>
+                    <input id="locName" type="text" name="name" class="form-control" placeholder="ICU Bay 3" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="locCode">Code</label>
+                    <input id="locCode" type="text" name="code" class="form-control" placeholder="LOC-ICU3">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="locType">Type</label>
+                    <select id="locType" name="location_type" class="form-select">
+                        {% for lt in location_types %}
+                        <option value="{{ lt }}">{{ lt }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="locRoom">Room #</label>
+                    <input id="locRoom" type="text" name="room_number" class="form-control" placeholder="204">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="locBuilding">Building</label>
+                    <select id="locBuilding" name="building_id" class="form-select">
+                        <option value="">None</option>
+                        {% for b in buildings %}
+                        <option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="locFloor">Floor</label>
+                    <select id="locFloor" name="floor_id" class="form-select">
+                        <option value="">None</option>
+                        {% for f in floors %}
+                        <option value="{{ f.id }}">{{ f.building.code }} / {{ f.floor_number }} — {{ f.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="locDept">Department</label>
+                    <select id="locDept" name="department_id" class="form-select">
+                        <option value="">Shared / None</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">➕ Add Location</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('hospital_admin.locations') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="locSearch">🔍 Search Locations</label>
+                    <input id="locSearch" type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Name, code, or room...">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="locFilterBldg">Building</label>
+                    <select id="locFilterBldg" name="building_id" class="form-select">
+                        <option value="">All Buildings</option>
+                        {% for b in buildings %}
+                        <option value="{{ b.id }}" {% if building_filter == b.id %}selected{% endif %}>{{ b.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="locFilterDept">Department</label>
+                    <select id="locFilterDept" name="department_id" class="form-select">
+                        <option value="">All Departments</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}" {% if dept_filter == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+                    <a href="{{ url_for('hospital_admin.locations', hospital_id=hospital.id) }}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            {% if locations %}
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Code</th>
+                            <th>Location</th>
+                            <th>Type</th>
+                            <th>Building / Floor / Room</th>
+                            <th>Department</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for loc in locations %}
+                        <tr>
+                            <td><span class="badge bg-dark">{{ loc.code or "—" }}</span></td>
+                            <td class="fw-semibold">{{ loc.name }}</td>
+                            <td>{{ loc.location_type }}</td>
+                            <td>
+                                {{ loc.display_building or "—" }}
+                                {% if loc.display_floor %} / {{ loc.display_floor }}{% endif %}
+                                {% if loc.room_number %} / Rm {{ loc.room_number }}{% endif %}
+                            </td>
+                            <td>{{ loc.department.name if loc.department else "Shared" }}</td>
+                            <td>
+                                {% if loc.is_active %}<span class="badge bg-success">Active</span>
+                                {% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}
+                            </td>
+                            <td>
+                                <div class="d-flex gap-1">
+                                    <a href="{{ url_for('hospital_admin.edit_location', loc_id=loc.id, hospital_id=hospital.id) }}" class="btn btn-sm btn-outline-primary">✏️ Edit</a>
+                                    <form method="POST" action="{{ url_for('hospital_admin.delete_location', loc_id=loc.id) }}" data-confirm="Delete location {{ loc.name }}?">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">🗑️</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ render_pagination(pagination, 'hospital_admin.locations', 'page', {'hospital_id': hospital.id, 'q': search_query, 'building_id': building_filter or '', 'department_id': dept_filter or ''}) }}
+            {% else %}
+            <div class="alert alert-info mb-0">No locations found.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Discovery Search | MedTrack{% endblock %}
+
+{% block navbar %}
+{% include "patient/_patient_navbar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-4">
+            <h1 class="h3 fw-bold text-primary mb-2">
+                <i class="bi bi-search me-2"></i>Healthcare Discovery Search
+            </h1>
+            <p class="text-muted small mb-3">
+                Search verified doctors, reviewed medical condition keywords, approved diagnostic tests, and public equipment capabilities.
+            </p>
+            <form method="GET" action="{{ url_for('patient.public_search') }}" class="row g-2 align-items-center">
+                <div class="col-md-9">
+                    <input type="text" name="q" value="{{ search_results.query }}" class="form-control form-control-lg"
+                           placeholder="Search doctors, medical conditions, tests or equipment" aria-label="Search doctors, medical conditions, tests or equipment">
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-primary btn-lg fw-semibold">
+                        <i class="bi bi-search me-1"></i>Search Portal
+                    </button>
+                </div>
+            </form>
+            <div class="alert alert-light border mt-3 mb-0 small text-muted">
+                <i class="bi bi-info-circle text-primary me-1"></i>{{ search_results.disclaimer }}
+            </div>
+        </div>
+    </div>
+
+    {% if search_results.has_emergency_guidance %}
+    <div class="alert alert-danger mb-4">
+        <strong><i class="bi bi-exclamation-octagon-fill me-1"></i>Emergency Guidance:</strong>
+        If you or someone nearby is experiencing severe chest pain, difficulty breathing, acute neurological symptoms, or trauma, proceed immediately to an Emergency Department or contact local emergency services. Do not wait for scheduled OPD discovery.
+    </div>
+    {% endif %}
+
+    {% if not search_results.query %}
+    <div class="alert alert-info">
+        Enter a keyword above (for example, <strong>Cardiology</strong>, <strong>ECG</strong>, <strong>Ventilator</strong>, or a specialist name) to search across published hospital directories.
+    </div>
+    {% else %}
+    <div class="row g-4">
+        <!-- Condition & Specialty Mappings -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-bold text-primary">
+                    <i class="bi bi-heart-pulse me-2"></i>Condition &amp; Specialty Directory ({{ search_results.conditions|length }})
+                </div>
+                <div class="card-body">
+                    {% if search_results.conditions %}
+                        {% for cond in search_results.conditions %}
+                        <div class="p-3 bg-light rounded border mb-2">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold">{{ cond.specialty_name }}</span>
+                                <span class="badge bg-primary-subtle text-primary">{{ cond.department.name }}</span>
+                            </div>
+                            <div class="small text-muted mt-1">{{ cond.guidance_note or "Consult an authorized specialist for clinical evaluation." }}</div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted small mb-0">No published condition keyword mappings matched "{{ search_results.query }}".</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Doctors -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-bold text-primary">
+                    <i class="bi bi-person-vcard me-2"></i>Doctors &amp; Specialists ({{ search_results.doctors|length }})
+                </div>
+                <div class="card-body">
+                    {% if search_results.doctors %}
+                        {% for doc in search_results.doctors %}
+                        <div class="p-3 bg-light rounded border mb-2 d-flex justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-bold">{{ doc.full_name }}</div>
+                                <div class="small text-muted">{{ doc.specialization }} · {{ doc.department.name }}</div>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge bg-info text-dark mb-1">{{ doc.availability_status }}</span><br>
+                                <a href="{{ url_for('patient.doctor_profile', doctor_id=doc.id) }}" class="small text-decoration-none">Profile →</a>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted small mb-0">No published doctor profiles matched "{{ search_results.query }}".</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Services -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-bold text-primary">
+                    <i class="bi bi-clipboard2-pulse me-2"></i>Medical Tests &amp; Services ({{ search_results.services|length }})
+                </div>
+                <div class="card-body">
+                    {% if search_results.services %}
+                        {% for row in search_results.services %}
+                        {% set svc = row.service %}
+                        {% set avail = row.availability %}
+                        <div class="p-3 bg-light rounded border mb-2">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold">{{ svc.name }}</span>
+                                <span class="badge bg-{{ avail[2] }}">{{ avail[1] }}</span>
+                            </div>
+                            <div class="small text-muted">{{ svc.category }} · {{ svc.department.name }}</div>
+                            <div class="small text-secondary mt-1">{{ avail[3] }}</div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted small mb-0">No published medical services matched "{{ search_results.query }}".</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Public Equipment -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-bold text-primary">
+                    <i class="bi bi-hdd-stack me-2"></i>Public Equipment Catalogue ({{ search_results.equipment|length }})
+                </div>
+                <div class="card-body">
+                    {% if search_results.equipment %}
+                        {% for eq in search_results.equipment %}
+                        <div class="p-3 bg-light rounded border mb-2">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold">{{ eq.equipment_name }}</span>
+                                <span class="badge bg-{{ eq.status_tone }}">{{ eq.status_label }}</span>
+                            </div>
+                            <div class="small text-muted">{{ eq.manufacturer }} · {{ eq.model_number }} · {{ eq.category_name }} · {{ eq.department_name }}</div>
+                            <div class="small text-secondary mt-1">{{ eq.maintenance_transparency }} · {{ eq.calibration_transparency }}</div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted small mb-0">No published public-safe equipment matched "{{ search_results.query }}".</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "patient/_patient_footer.html" %}
+{% endblock %}

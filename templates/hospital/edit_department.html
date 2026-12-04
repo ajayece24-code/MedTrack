@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Department | MedTrack{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    {% set active_tab = 'departments' %}
+    {% include "hospital/_nav.html" %}
+
+    <div class="card form-card shadow border-0">
+        <div class="card-body p-5">
+            <h2 class="page-title mb-4">✏️ Edit Department</h2>
+            <form method="POST" action="{{ url_for('hospital_admin.edit_department', dept_id=dept.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hospital_id" value="{{ hospital.id }}">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="editDeptName">Department Name</label>
+                    <input id="editDeptName" type="text" name="name" class="form-control" value="{{ dept.name }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="editDeptCode">Department Code</label>
+                    <input id="editDeptCode" type="text" name="code" class="form-control" value="{{ dept.code or '' }}" required>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label fw-semibold" for="editDeptDesc">Description</label>
+                    <textarea id="editDeptDesc" name="description" class="form-control" rows="3">{{ dept.description or '' }}</textarea>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <a href="{{ url_for('hospital_admin.departments', hospital_id=hospital.id) }}" class="btn btn-outline-secondary">← Cancel</a>
+                    <button type="submit" class="btn btn-primary">💾 Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

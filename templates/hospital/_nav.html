@@ -1,0 +1,58 @@
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="text-primary fw-bold mb-1">🏥 Hospital Administration</h1>
+        <p class="text-muted mb-0">
+            <strong>{{ hospital.name }}</strong> <span class="badge bg-secondary">{{ hospital.code }}</span>
+        </p>
+    </div>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">← Back to Dashboard</a>
+</div>
+
+<ul class="nav nav-pills flex-wrap gap-2 mb-4">
+    {% if has_permission(PERM_HOSPITAL_MANAGE) %}
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'overview' %}active{% else %}bg-white border{% endif %}"
+           href="{{ url_for('hospital_admin.overview', hospital_id=hospital.id) }}">🏥 Profile &amp; Config</a>
+    </li>
+    {% endif %}
+    {% if has_permission(PERM_DEPARTMENTS_MANAGE) %}
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'departments' %}active{% else %}bg-white border{% endif %}"
+           href="{{ url_for('hospital_admin.departments', hospital_id=hospital.id) }}">🏢 Departments</a>
+    </li>
+    {% endif %}
+    {% if has_permission(PERM_LOCATIONS_MANAGE) %}
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'buildings' %}active{% else %}bg-white border{% endif %}"
+           href="{{ url_for('hospital_admin.buildings', hospital_id=hospital.id) }}">🏗️ Buildings &amp; Floors</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'locations' %}active{% else %}bg-white border{% endif %}"
+           href="{{ url_for('hospital_admin.locations', hospital_id=hospital.id) }}">🚪 Locations</a>
+    </li>
+    {% endif %}
+    {% if has_permission(PERM_EQUIPMENT_ASSIGN) %}
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'assignments' %}active{% else %}bg-white border{% endif %}"
+           href="{{ url_for('hospital_admin.assignments', hospital_id=hospital.id) }}">📍 Equipment Assignments</a>
+    </li>
+    {% endif %}
+    {% if has_permission(PERM_USERS_MANAGE) %}
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'permissions' %}active{% else %}bg-white border{% endif %}"
+           href="{{ url_for('hospital_admin.permissions', hospital_id=hospital.id) }}">🔐 User &amp; Dept Access</a>
+    </li>
+    {% endif %}
+    {% if has_permission(PERM_PUBLIC_PORTAL_MANAGE) %}
+    <li class="nav-item">
+        <a class="nav-link bg-white border"
+           href="{{ url_for('patient_admin.portal_management', hospital_id=hospital.id) }}">🌐 Public Portal</a>
+    </li>
+    {% endif %}
+    {% if has_permission(PERM_QUEUE_MANAGE) %}
+    <li class="nav-item">
+        <a class="nav-link bg-white border"
+           href="{{ url_for('queue_admin.console', hospital_id=hospital.id) }}">🎫 Queue Management</a>
+    </li>
+    {% endif %}
+</ul>

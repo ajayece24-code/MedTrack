@@ -1,0 +1,43 @@
+{% macro render_pagination(pagination, endpoint, page_param='page', extra_params=None) %}
+{% if pagination and pagination.pages > 1 %}
+{% set params = extra_params or {} %}
+<nav aria-label="Pagination" class="mt-4 no-print">
+    <ul class="pagination justify-content-center mb-1">
+        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+            {% if pagination.has_prev %}
+                {% set prev_args = params.copy() %}
+                {% set _ = prev_args.update({page_param: pagination.prev_num}) %}
+                <a class="page-link" href="{{ url_for(endpoint, **prev_args) }}">Previous</a>
+            {% else %}
+                <span class="page-link">Previous</span>
+            {% endif %}
+        </li>
+
+        {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+            {% if p %}
+                {% set page_args = params.copy() %}
+                {% set _ = page_args.update({page_param: p}) %}
+                <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                    <a class="page-link" href="{{ url_for(endpoint, **page_args) }}">{{ p }}</a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+            {% endif %}
+        {% endfor %}
+
+        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+            {% if pagination.has_next %}
+                {% set next_args = params.copy() %}
+                {% set _ = next_args.update({page_param: pagination.next_num}) %}
+                <a class="page-link" href="{{ url_for(endpoint, **next_args) }}">Next</a>
+            {% else %}
+                <span class="page-link">Next</span>
+            {% endif %}
+        </li>
+    </ul>
+    <p class="text-center text-muted small mb-0">
+        Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} total record(s))
+    </p>
+</nav>
+{% endif %}
+{% endmacro %}
