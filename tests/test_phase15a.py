@@ -212,3 +212,32 @@ class Phase15ADeploymentPreparationTests(unittest.TestCase):
         self.assertIn("RATELIMIT_STORAGE_URI=redis://", env_ex)
         self.assertTrue((root / "DEPLOYMENT.md").is_file())
         self.assertTrue((root / "Procfile").is_file())
+
+    def test_upstash_rediss_tls_limiter_and_ephemeral_logging_resilience(self):
+        # Verify rediss:// TLS URI initializes cleanly with timeouts and in-memory fallback
+        app_tls = create_app(
+            {
+                "TESTING": False,
+                "IS_PRODUCTION": True,
+                "APP_DEPLOYMENT_MODE": "demo",
+                "SECRET_KEY_EXPLICIT": True,
+                "SECRET_KEY": "a-very-strong-production-secret-key-32-chars!!",
+                "MFA_ENCRYPTION_KEY": "b-very-strong-mfa-encryption-key-32-chars!!",
+                "WEB_CONCURRENCY": 1,
+                "RATELIMIT_ENABLED": True,
+                "RATELIMIT_STORAGE_URI": "rediss://default:fake@127.0.0.1:6399",
+                "LOG_FILE": "",
+                "SQLALCHEMY_DATABASE_URI": f"sqlite:///{self.db_path}",
+            }
+        )
+        try:
+            limiter = app_tls.extensions["medtrack_limiter"]
+            self.assertTrue(limiter._in_memory_fallback_enabled)
+            # Health check still succeeds on Render free-tier single-worker demo configuration
+            client = app_tls.test_client()
+            ready = client.get("/health/ready")
+            self.assertEqual(ready.status_code, 200)
+        finally:
+            with app_tls.app_context():
+                db.session.remove()
+                db.engine.dispose()

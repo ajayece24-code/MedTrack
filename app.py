@@ -534,25 +534,32 @@ def _configure_logging(application):
 
     log_file = application.config.get("LOG_FILE")
     if log_file and not application.config.get("TESTING"):
-        log_path = Path(log_file)
-        if not log_path.is_absolute():
-            log_path = Path(application.instance_path) / log_path
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        existing_paths = {
-            getattr(h, "baseFilename", None)
-            for h in application.logger.handlers
-        }
-        resolved_str = str(log_path.resolve())
-        if resolved_str not in existing_paths:
-            file_handler = RotatingFileHandler(
-                resolved_str,
-                maxBytes=5 * 1024 * 1024,
-                backupCount=5,
-                encoding="utf-8",
+        try:
+            log_path = Path(log_file)
+            if not log_path.is_absolute():
+                log_path = Path(application.instance_path) / log_path
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            existing_paths = {
+                getattr(h, "baseFilename", None)
+                for h in application.logger.handlers
+            }
+            resolved_str = str(log_path.resolve())
+            if resolved_str not in existing_paths:
+                file_handler = RotatingFileHandler(
+                    resolved_str,
+                    maxBytes=5 * 1024 * 1024,
+                    backupCount=5,
+                    encoding="utf-8",
+                )
+                file_handler.setFormatter(formatter)
+                file_handler.setLevel(level)
+                application.logger.addHandler(file_handler)
+        except OSError as exc:
+            application.logger.warning(
+                "Unable to open LOG_FILE '%s' (%s); continuing with stream logging.",
+                log_file,
+                exc,
             )
-            file_handler.setFormatter(formatter)
-            file_handler.setLevel(level)
-            application.logger.addHandler(file_handler)
 
     application.logger.disabled = False
     application.logger.setLevel(level)
@@ -614,10 +621,19 @@ def create_app(test_config=None):
     migrate.init_app(application, db)
     csrf.init_app(application)
     login_manager.init_app(application)
+    storage_uri = (application.config.get("RATELIMIT_STORAGE_URI") or "memory://").strip()
+    limiter_storage_options = {}
+    if storage_uri.startswith(("redis://", "rediss://")):
+        limiter_storage_options = {
+            "socket_connect_timeout": 5,
+            "socket_timeout": 5,
+        }
     limiter = Limiter(
         key_func=get_remote_address,
         app=application,
-        storage_uri=application.config.get("RATELIMIT_STORAGE_URI", "memory://"),
+        storage_uri=storage_uri,
+        storage_options=limiter_storage_options,
+        in_memory_fallback_enabled=True,
     )
     application.extensions["medtrack_limiter"] = limiter
 
