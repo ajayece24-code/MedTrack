@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}Multi-Factor Authentication (MFA) | MedTrack{% endblock %}
+
+{% block content %}
+<div class="{{ 'py-2' if current_role_name == 'Viewer' else 'container py-5' }}">
+    <div class="row justify-content-center">
+        <div class="col-lg-9">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4 p-md-5">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h1 class="h4 fw-bold text-primary mb-1">
+                                <i class="bi bi-shield-check me-2"></i>Multi-Factor Authentication (TOTP)
+                            </h1>
+                            <p class="small text-muted mb-0">
+                                Protect your MedTrack account using an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, or Authy).
+                            </p>
+                        </div>
+                        {% if current_user.mfa_enabled %}
+                            <span class="badge bg-success fs-6">MFA Active</span>
+                        {% elif mfa_required %}
+                            <span class="badge bg-warning text-dark fs-6">Enrollment Required</span>
+                        {% else %}
+                            <span class="badge bg-secondary fs-6">Not Enrolled</span>
+                        {% endif %}
+                    </div>
+
+                    {% if not current_user.mfa_enabled %}
+                        {% if mfa_required %}
+                        <div class="alert alert-warning">
+                            <strong>Action Required:</strong> Multi-Factor Authentication is mandatory for your role ({{ current_role_name }}) before accessing privileged MedTrack features.
+                        </div>
+                        {% endif %}
+
+                        <div class="row g-4 align-items-center mt-1">
+                            <div class="col-md-5 text-center">
+                                <div class="p-3 bg-light rounded-3 border d-inline-block">
+                                    <img src="{{ qr_data_uri }}"
+                                         alt="TOTP Authenticator QR Code"
+                                         width="210"
+                                         height="210"
+                                         class="img-fluid">
+                                </div>
+                                <p class="small text-muted mt-2 mb-1">Or enter setup key manually:</p>
+                                <code class="d-inline-block px-2 py-1 bg-light border rounded user-select-all">{{ manual_secret }}</code>
+                            </div>
+
+                            <div class="col-md-7">
+                                <h2 class="h6 fw-bold mb-3">Step 1: Scan QR &amp; Step 2: Confirm Verification Code</h2>
+                                <form method="POST" action="{{ url_for('mfa_setup') }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold" for="current_password">Confirm Your Current Password</label>
+                                        <input id="current_password" type="password" name="current_password" class="form-control" required>
+                                    </div>
+
+                                    <div class="mb-4">
+                                        <label class="form-label fw-semibold" for="totp_code">6-Digit Authenticator Code</label>
+                                        <input id="totp_code"
+                                               type="text"
+                                               name="totp_code"
+                                               class="form-control font-monospace"
+                                               inputmode="numeric"
+                                               autocomplete="one-time-code"
+                                               maxlength="8"
+                                               placeholder="123456"
+                                               required>
+                                    </div>
+
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        {% if not mfa_required %}
+                                        <a href="{{ url_for('change_password') }}" class="btn btn-outline-secondary">← Back to Profile</a>
+                                        {% else %}
+                                        <span></span>
+                                        {% endif %}
+                                        <button type="submit" class="btn btn-primary">Activate MFA &amp; Generate Recovery Codes</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="alert alert-success">
+                            TOTP Multi-Factor Authentication is enabled
+                            {% if current_user.mfa_enrolled_at %}
+                            (enrolled on {{ current_user.mfa_enrolled_at.strftime('%Y-%m-%d %H:%M UTC') }}).
+                            {% else %}
+                            .
+                            {% endif %}
+                            You currently have <strong>{{ unused_recovery_count }}</strong> unused one-time recovery code(s).
+                        </div>
+
+                        <div class="row g-4 mt-2">
+                            <div class="col-md-6">
+                                <div class="card border h-100">
+                                    <div class="card-body">
+                                        <h2 class="h6 fw-bold">Regenerate Recovery Codes</h2>
+                                        <p class="small text-muted">
+                                            Generate 8 fresh one-time recovery codes. All previously generated recovery codes will be invalidated immediately.
+                                        </p>
+                                        <form method="POST" action="{{ url_for('mfa_recovery_codes') }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-semibold" for="regen_password">Current Password</label>
+                                                <input id="regen_password" type="password" name="current_password" class="form-control" required>
+                                            </div>
+                                            <button type="submit" class="btn btn-outline-primary">Regenerate Recovery Codes</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="card border h-100">
+                                    <div class="card-body">
+                                        <h2 class="h6 fw-bold">Disable MFA</h2>
+                                        {% if mfa_required %}
+                                        <p class="small text-muted mb-0">
+                                            MFA is mandatory for <strong>{{ current_role_name }}</strong> accounts and cannot be self-disabled. Contact a Super Admin if device recovery is needed.
+                                        </p>
+                                        {% else %}
+                                        <p class="small text-muted">
+                                            Requires both your password and a valid 6-digit authenticator code.
+                                        </p>
+                                        <form method="POST" action="{{ url_for('mfa_disable') }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-semibold" for="disable_password">Current Password</label>
+                                                <input id="disable_password" type="password" name="current_password" class="form-control" required>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-semibold" for="disable_totp">6-Digit Authenticator Code</label>
+                                                <input id="disable_totp" type="text" name="totp_code" class="form-control font-monospace" inputmode="numeric" maxlength="8" required>
+                                            </div>
+                                            <button type="submit" class="btn btn-outline-danger">Disable MFA</button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-4">
+                            <a href="{{ url_for('change_password') }}" class="btn btn-outline-secondary">← Back to Profile &amp; Security</a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

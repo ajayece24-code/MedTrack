@@ -159,6 +159,20 @@ from services.assets import (
 )
 from services.dashboard import build_dashboard_analytics
 from services.maintenance import calculate_next_due_date, save_protected_document
+from services.mfa import (
+    build_totp_provisioning_uri,
+    consume_recovery_code,
+    count_unused_recovery_codes,
+    decrypt_totp_secret,
+    encrypt_totp_secret,
+    generate_recovery_codes,
+    generate_totp_secret,
+    is_mfa_required_for_user,
+    render_qr_data_uri,
+    replace_user_recovery_codes,
+    reset_user_mfa_state,
+    verify_totp_with_replay_protection,
+)
 from services.patient_portal import EXCLUDED_PUBLIC_STATUSES, build_patient_portal_overview
 from services.pdf_report import build_report_pdf, build_tabular_report_pdf
 from services.report_exports import export_report_csv, export_report_xlsx
@@ -576,6 +590,11 @@ def create_app(test_config=None):
 
     _configure_logging(application)
     if application.config.get("IS_PRODUCTION") and not application.config.get("TESTING"):
+        if not application.config.get("MFA_ENCRYPTION_KEY"):
+            application.logger.warning(
+                "MFA_ENCRYPTION_KEY is not explicitly set; using a domain-separated key derived from SECRET_KEY. "
+                "Set a dedicated MFA_ENCRYPTION_KEY in production."
+            )
         rate_uri = (application.config.get("RATELIMIT_STORAGE_URI") or "memory://").strip()
         if application.config.get("RATELIMIT_ENABLED", True) and rate_uri.startswith("memory://"):
             require_dist = bool(
@@ -654,9 +673,26 @@ def create_app(test_config=None):
             session.clear()
             flash("Your account has been deactivated. Contact an administrator.", "danger")
             return redirect(url_for("login"))
-        if current_user.must_change_password and request.endpoint not in {"change_password", "logout", "static"}:
+        if current_user.must_change_password and request.endpoint not in {
+            "change_password",
+            "logout",
+            "static",
+            "health_liveness",
+            "health_readiness",
+        }:
             flash("You must change your temporary password before continuing.", "warning")
             return redirect(url_for("change_password"))
+        if (
+            not current_user.mfa_enabled
+            and is_mfa_required_for_user(current_user, application.config)
+            and request.endpoint
+            not in {"mfa_setup", "change_password", "logout", "static", "health_liveness", "health_readiness"}
+        ):
+            flash(
+                "Multi-Factor Authentication (MFA) enrollment is required for your role before accessing MedTrack.",
+                "warning",
+            )
+            return redirect(url_for("mfa_setup"))
         return None
 
     @application.cli.command("seed")
@@ -699,6 +735,32 @@ def create_app(test_config=None):
             raise click.ClickException(str(exc)) from exc
 
         click.echo(f"Super Admin '{admin.username}' created successfully.")
+
+    @application.cli.command("reset-mfa")
+    @click.option("--username", prompt="Username to reset MFA", help="Staff username whose MFA will be reset.")
+    @click.option(
+        "--require-password-change",
+        is_flag=True,
+        default=False,
+        help="Also require the user to change password on next login.",
+    )
+    def reset_mfa_command(username, require_password_change):
+        """Emergency break-glass CLI recovery to clear a user's MFA enrollment."""
+        target = db.session.execute(
+            db.select(User).filter_by(username=username.strip())
+        ).scalar_one_or_none()
+        if target is None:
+            raise click.ClickException(f"User '{username}' was not found.")
+        reset_user_mfa_state(target, require_password_change=require_password_change)
+        record_security_audit(
+            "MFA_RESET_BY_CLI",
+            "User",
+            target.id,
+            f"Break-glass CLI reset MFA for '{target.username}' (require_password_change={require_password_change}).",
+            user_id=target.id,
+        )
+        db.session.commit()
+        click.echo(f"MFA cleared for '{target.username}'.")
 
     @application.cli.command("seed-demo")
     @click.option(
@@ -948,6 +1010,8 @@ def create_app(test_config=None):
                     "view_report": ("reports", "Reporting Center"),
                     "audit_logs": ("audit", "Audit Logs"),
                     "change_password": ("profile", "Profile & Security"),
+                    "mfa_setup": ("profile", "MFA Security"),
+                    "mfa_recovery_codes": ("profile", "MFA Recovery Codes"),
                 }
                 nav_key, page_label = active_map.get(ep, ("dashboard", "Viewer Portal"))
                 crumbs = [{"label": "Viewer Portal", "url": url_for("viewer_dashboard")}]
@@ -979,6 +1043,17 @@ def create_app(test_config=None):
             "INVENTORY_TRANSACTION_TYPES": INVENTORY_TRANSACTION_TYPES,
             "has_permission": lambda perm: has_permission(current_user, perm),
             "current_role_name": role_name,
+            "mfa_required_for_current_user": (
+                is_mfa_required_for_user(current_user, application.config)
+                if current_user.is_authenticated
+                else False
+            ),
+            "is_mfa_required_for_user": lambda u: is_mfa_required_for_user(u, application.config),
+            "MFA_REQUIRED_ROLES": set(application.config.get("MFA_REQUIRED_ROLES") or ()),
+            "MFA_ENFORCE_ACTIVE": bool(
+                application.config.get("MFA_ENFORCE_FOR_REQUIRED_ROLES")
+                or application.config.get("IS_PRODUCTION")
+            ),
             "unread_notifications": unread_notifications,
             "split_service_outcome": split_service_outcome,
             "PERM_HOSPITAL_MANAGE": PERM_HOSPITAL_MANAGE,
@@ -1292,6 +1367,48 @@ def create_app(test_config=None):
                     return render_template("login.html", username=username, next_url=safe_next), 429
 
             if user is not None and user.verify_password(password):
+                if user.mfa_enabled:
+                    if user.mfa_locked_until is not None:
+                        mfa_locked_until = user.mfa_locked_until
+                        if mfa_locked_until.tzinfo is None:
+                            mfa_locked_until = mfa_locked_until.replace(tzinfo=now.tzinfo)
+                        if mfa_locked_until > now:
+                            try:
+                                record_security_audit(
+                                    "MFA_LOCKED",
+                                    "User",
+                                    user.id,
+                                    f"MFA-locked user '{user.username}' attempted login.",
+                                    user_id=user.id,
+                                )
+                                db.session.commit()
+                            except SQLAlchemyError:
+                                db.session.rollback()
+                            flash(
+                                "Account temporarily locked due to repeated failed verification attempts. Please try again later.",
+                                "danger",
+                            )
+                            return render_template("login.html", username=username, next_url=safe_next), 429
+
+                    ttl = int(application.config.get("MFA_PENDING_TTL_SECONDS", 300))
+                    session.clear()
+                    session["pending_mfa_user_id"] = user.id
+                    session["pending_mfa_expires"] = int(now.timestamp()) + ttl
+                    session["pending_mfa_remember"] = remember
+                    session["pending_mfa_next"] = safe_next
+                    try:
+                        record_security_audit(
+                            "MFA_CHALLENGE_ISSUED",
+                            "User",
+                            user.id,
+                            f"MFA step-up challenge issued for '{user.username}'.",
+                            user_id=user.id,
+                        )
+                        db.session.commit()
+                    except SQLAlchemyError:
+                        db.session.rollback()
+                    return redirect(url_for("mfa_verify"))
+
                 user.failed_login_attempts = 0
                 user.locked_until = None
                 user.last_login_at = now
@@ -1313,6 +1430,13 @@ def create_app(test_config=None):
                 if user.must_change_password:
                     flash("Please set a new permanent password before continuing.", "warning")
                     return redirect(url_for("change_password"))
+
+                if not user.mfa_enabled and is_mfa_required_for_user(user, application.config):
+                    flash(
+                        "Multi-Factor Authentication (MFA) enrollment is required for your role before accessing MedTrack.",
+                        "warning",
+                    )
+                    return redirect(url_for("mfa_setup"))
 
                 flash(f"Welcome back, {user.username}! You have logged in successfully.", "success")
                 return redirect(safe_next or url_for("dashboard"))
@@ -1372,6 +1496,314 @@ def create_app(test_config=None):
         session.clear()
         flash("You have been logged out successfully.", "info")
         return redirect(url_for("home"))
+
+    @application.route("/login/mfa", methods=["GET", "POST"])
+    @limiter.limit(lambda: application.config.get("MFA_RATE_LIMIT", "5 per minute"), methods=["POST"])
+    def mfa_verify():
+        if current_user.is_authenticated:
+            return redirect(url_for("dashboard"))
+
+        pending_uid = session.get("pending_mfa_user_id")
+        pending_exp = session.get("pending_mfa_expires")
+        now = utcnow()
+        now_ts = int(now.timestamp())
+
+        if not pending_uid or not pending_exp or now_ts > int(pending_exp):
+            session.pop("pending_mfa_user_id", None)
+            session.pop("pending_mfa_expires", None)
+            session.pop("pending_mfa_remember", None)
+            session.pop("pending_mfa_next", None)
+            flash("Your MFA verification session expired or is invalid. Please log in again.", "warning")
+            return redirect(url_for("login"))
+
+        user = db.session.execute(
+            db.select(User).options(joinedload(User.role)).filter_by(id=pending_uid)
+        ).scalar_one_or_none()
+        if user is None or not user.is_active or not user.mfa_enabled:
+            session.clear()
+            flash("Your account requires re-authentication. Please log in again.", "danger")
+            return redirect(url_for("login"))
+
+        if user.mfa_locked_until is not None:
+            mfa_locked = user.mfa_locked_until
+            if mfa_locked.tzinfo is None:
+                mfa_locked = mfa_locked.replace(tzinfo=now.tzinfo)
+            if mfa_locked > now:
+                session.clear()
+                flash("Too many failed MFA attempts. Account verification is temporarily locked.", "danger")
+                return redirect(url_for("login"))
+
+        if request.method == "POST":
+            totp_code = (request.form.get("totp_code") or "").strip()
+            recovery_code = (request.form.get("recovery_code") or "").strip()
+            use_recovery = bool(request.form.get("use_recovery")) or (not totp_code and bool(recovery_code))
+
+            verified = False
+            audit_action = "MFA_VERIFIED"
+            used_recovery = False
+
+            if use_recovery:
+                candidate = recovery_code or totp_code
+                if consume_recovery_code(user, candidate):
+                    verified = True
+                    audit_action = "MFA_RECOVERY_CODE_USED"
+                    used_recovery = True
+            else:
+                secret = decrypt_totp_secret(user.mfa_secret_encrypted, application.config)
+                if secret:
+                    ok, matched_step = verify_totp_with_replay_protection(
+                        secret,
+                        totp_code,
+                        last_verified_step=user.mfa_last_verified_step,
+                        now_ts=now_ts,
+                    )
+                    if ok:
+                        verified = True
+                        user.mfa_last_verified_step = matched_step
+
+            if verified:
+                remember = bool(session.get("pending_mfa_remember"))
+                raw_next = session.get("pending_mfa_next") or ""
+                safe_next = raw_next if _is_safe_next_url(raw_next) else ""
+
+                user.failed_login_attempts = 0
+                user.locked_until = None
+                user.mfa_failed_attempts = 0
+                user.mfa_locked_until = None
+                user.last_login_at = now
+
+                session.clear()
+                login_user(user, remember=remember)
+                session.permanent = not remember
+
+                try:
+                    record_security_audit(
+                        audit_action,
+                        "User",
+                        user.id,
+                        f"MFA verification succeeded for '{user.username}' via {'recovery code' if used_recovery else 'TOTP'}.",
+                        user_id=user.id,
+                    )
+                    record_security_audit(
+                        "LOGIN_SUCCESS",
+                        "User",
+                        user.id,
+                        f"User '{user.username}' logged in after MFA (role={get_role_name(user)}).",
+                        user_id=user.id,
+                    )
+                    db.session.commit()
+                except SQLAlchemyError:
+                    db.session.rollback()
+
+                if used_recovery:
+                    remaining = count_unused_recovery_codes(user)
+                    flash(
+                        f"Logged in using a one-time recovery code ({remaining} unused recovery code(s) remaining).",
+                        "warning",
+                    )
+                else:
+                    flash(f"Welcome back, {user.username}! MFA verification complete.", "success")
+
+                if user.must_change_password:
+                    flash("Please set a new permanent password before continuing.", "warning")
+                    return redirect(url_for("change_password"))
+                return redirect(safe_next or url_for("dashboard"))
+
+            user.mfa_failed_attempts = (user.mfa_failed_attempts or 0) + 1
+            threshold = application.config.get("ACCOUNT_LOCKOUT_THRESHOLD", 5)
+            status_code = 401
+            if user.mfa_failed_attempts >= threshold:
+                lock_mins = application.config.get("ACCOUNT_LOCKOUT_MINUTES", 15)
+                user.mfa_locked_until = now + timedelta(minutes=lock_mins)
+                status_code = 429
+            try:
+                record_security_audit(
+                    "MFA_FAILED",
+                    "User",
+                    user.id,
+                    f"Failed MFA attempt #{user.mfa_failed_attempts} for '{user.username}'.",
+                    user_id=user.id,
+                )
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+
+            if status_code == 429:
+                session.clear()
+                flash("Too many failed MFA attempts. Account verification is temporarily locked.", "danger")
+                return render_template("mfa_verify.html", username=user.username, locked=True), 429
+
+            flash("Invalid or already-used verification code. Please try again.", "danger")
+            return render_template("mfa_verify.html", username=user.username, locked=False), 401
+
+        return render_template("mfa_verify.html", username=user.username, locked=False)
+
+    @application.route("/login/mfa/cancel", methods=["POST"])
+    def mfa_verify_cancel():
+        session.pop("pending_mfa_user_id", None)
+        session.pop("pending_mfa_expires", None)
+        session.pop("pending_mfa_remember", None)
+        session.pop("pending_mfa_next", None)
+        flash("MFA sign-in cancelled.", "info")
+        return redirect(url_for("login"))
+
+    @application.route("/account/mfa/setup", methods=["GET", "POST"])
+    @login_required
+    @limiter.limit(lambda: application.config.get("MFA_RATE_LIMIT", "5 per minute"), methods=["POST"])
+    def mfa_setup():
+        mfa_required = is_mfa_required_for_user(current_user, application.config)
+        issuer = application.config.get("MFA_ISSUER_NAME", "MedTrack")
+
+        def _render_setup(secret_for_qr=None, status_code=200):
+            qr_uri = None
+            manual_secret = None
+            if not current_user.mfa_enabled:
+                active_secret = secret_for_qr or session.get("mfa_enroll_secret")
+                if not active_secret:
+                    active_secret = generate_totp_secret()
+                    session["mfa_enroll_secret"] = active_secret
+                prov_uri = build_totp_provisioning_uri(active_secret, current_user.username, issuer_name=issuer)
+                qr_uri = render_qr_data_uri(prov_uri)
+                manual_secret = active_secret
+            return (
+                render_template(
+                    "mfa_setup.html",
+                    qr_data_uri=qr_uri,
+                    manual_secret=manual_secret,
+                    mfa_required=mfa_required,
+                    unused_recovery_count=count_unused_recovery_codes(current_user),
+                ),
+                status_code,
+            )
+
+        if request.method == "POST":
+            if current_user.mfa_enabled:
+                flash("MFA is already active on your account.", "info")
+                return _render_setup(status_code=200)
+
+            current_pw = request.form.get("current_password") or ""
+            totp_code = (request.form.get("totp_code") or "").strip()
+            pending_secret = session.get("mfa_enroll_secret")
+
+            if not pending_secret:
+                flash("Your MFA enrollment session expired. Please scan the new QR code.", "warning")
+                return _render_setup(status_code=400)
+
+            if not current_user.verify_password(current_pw):
+                flash("Current password confirmation is incorrect.", "danger")
+                return _render_setup(secret_for_qr=pending_secret, status_code=400)
+
+            ok, matched_step = verify_totp_with_replay_protection(pending_secret, totp_code)
+            if not ok:
+                flash("Invalid 6-digit authenticator code. Ensure your device clock is accurate and try again.", "danger")
+                return _render_setup(secret_for_qr=pending_secret, status_code=400)
+
+            raw_codes = generate_recovery_codes()
+            try:
+                current_user.mfa_secret_encrypted = encrypt_totp_secret(pending_secret, application.config)
+                current_user.mfa_enabled = True
+                current_user.mfa_enrolled_at = utcnow()
+                current_user.mfa_last_verified_step = matched_step
+                current_user.mfa_failed_attempts = 0
+                current_user.mfa_locked_until = None
+                replace_user_recovery_codes(current_user, raw_codes)
+                record_security_audit(
+                    "MFA_ENROLLED",
+                    "User",
+                    current_user.id,
+                    f"User '{current_user.username}' enrolled in TOTP MFA.",
+                    user_id=current_user.id,
+                )
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                flash("Unable to activate MFA right now. Please try again.", "danger")
+                return _render_setup(secret_for_qr=pending_secret, status_code=500)
+
+            session.pop("mfa_enroll_secret", None)
+            flash("Multi-Factor Authentication is now active. Save your one-time recovery codes below.", "success")
+            return render_template("mfa_recovery_codes.html", recovery_codes=raw_codes, regenerated=False)
+
+        return _render_setup(status_code=200)
+
+    @application.route("/account/mfa/recovery-codes", methods=["POST"])
+    @login_required
+    @limiter.limit(lambda: application.config.get("MFA_RATE_LIMIT", "5 per minute"), methods=["POST"])
+    def mfa_recovery_codes():
+        if not current_user.mfa_enabled:
+            flash("Enable MFA before generating recovery codes.", "warning")
+            return redirect(url_for("mfa_setup"))
+
+        current_pw = request.form.get("current_password") or ""
+        if not current_user.verify_password(current_pw):
+            flash("Current password confirmation is incorrect.", "danger")
+            return redirect(url_for("mfa_setup"))
+
+        raw_codes = generate_recovery_codes()
+        try:
+            replace_user_recovery_codes(current_user, raw_codes)
+            record_security_audit(
+                "MFA_RECOVERY_REGENERATED",
+                "User",
+                current_user.id,
+                f"User '{current_user.username}' regenerated MFA recovery codes (prior codes invalidated).",
+                user_id=current_user.id,
+            )
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            flash("Unable to regenerate recovery codes right now.", "danger")
+            return redirect(url_for("mfa_setup"))
+
+        flash("New one-time recovery codes generated. Previous codes are now invalid.", "success")
+        return render_template("mfa_recovery_codes.html", recovery_codes=raw_codes, regenerated=True)
+
+    @application.route("/account/mfa/disable", methods=["POST"])
+    @login_required
+    @limiter.limit(lambda: application.config.get("MFA_RATE_LIMIT", "5 per minute"), methods=["POST"])
+    def mfa_disable():
+        if not current_user.mfa_enabled:
+            flash("MFA is not currently enabled on your account.", "info")
+            return redirect(url_for("mfa_setup"))
+
+        if is_mfa_required_for_user(current_user, application.config):
+            flash("MFA is mandatory for your role and cannot be self-disabled.", "danger")
+            return redirect(url_for("mfa_setup"))
+
+        current_pw = request.form.get("current_password") or ""
+        totp_code = (request.form.get("totp_code") or "").strip()
+
+        if not current_user.verify_password(current_pw):
+            flash("Current password confirmation is incorrect.", "danger")
+            return redirect(url_for("mfa_setup"))
+
+        secret = decrypt_totp_secret(current_user.mfa_secret_encrypted, application.config)
+        ok, _ = verify_totp_with_replay_protection(
+            secret,
+            totp_code,
+            last_verified_step=current_user.mfa_last_verified_step,
+        )
+        if not ok:
+            flash("Valid 6-digit authenticator code is required to disable MFA.", "danger")
+            return redirect(url_for("mfa_setup"))
+
+        try:
+            reset_user_mfa_state(current_user, require_password_change=False)
+            record_security_audit(
+                "MFA_DISABLED",
+                "User",
+                current_user.id,
+                f"User '{current_user.username}' disabled TOTP MFA.",
+                user_id=current_user.id,
+            )
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            flash("Unable to disable MFA right now.", "danger")
+            return redirect(url_for("mfa_setup"))
+
+        flash("Multi-Factor Authentication has been disabled for your account.", "info")
+        return redirect(url_for("change_password"))
 
     @application.route("/change_password", methods=["GET", "POST"])
     @login_required
@@ -3691,6 +4123,48 @@ def create_app(test_config=None):
         flash(f"User '{target.username}' has been {state_label}.", "info")
         return redirect(url_for("admin_users"))
 
+    @application.route("/admin/users/<int:user_id>/reset_mfa", methods=["POST"])
+    @login_required
+    @permission_required(PERM_USERS_MANAGE)
+    @limiter.limit(lambda: application.config.get("MFA_RATE_LIMIT", "5 per minute"), methods=["POST"])
+    def admin_reset_user_mfa(user_id):
+        target = db.session.execute(
+            db.select(User).options(joinedload(User.role)).filter_by(id=user_id)
+        ).scalar_one_or_none()
+        if target is None:
+            abort(404)
+
+        if get_role_name(current_user) == ROLE_HOSPITAL_ADMIN:
+            if target.role.name == ROLE_SUPER_ADMIN or (
+                current_user.hospital_id is not None and target.hospital_id != current_user.hospital_id
+            ):
+                abort(403)
+
+        admin_pw = request.form.get("admin_password") or ""
+        if not current_user.verify_password(admin_pw):
+            flash("Administrator password confirmation failed. MFA reset aborted.", "danger")
+            return redirect(url_for("admin_users"))
+
+        try:
+            reset_user_mfa_state(target, require_password_change=True)
+            record_security_audit(
+                "MFA_RESET_BY_ADMIN",
+                "User",
+                target.id,
+                f"Admin '{current_user.username}' reset MFA and cleared recovery codes for '{target.username}'.",
+            )
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            flash("Unable to reset user MFA right now.", "danger")
+            return redirect(url_for("admin_users"))
+
+        flash(
+            f"MFA reset for '{target.username}'. Password change and fresh MFA enrollment will be required on next login.",
+            "info",
+        )
+        return redirect(url_for("admin_users"))
+
     @application.route("/admin/audit_logs")
     @login_required
     @permission_required(PERM_AUDIT_READ)
@@ -3809,7 +4283,21 @@ def create_app(test_config=None):
                 f"max-age={application.config.get('HSTS_SECONDS', 31536000)}; includeSubDomains",
             )
         cached_user = getattr(g, "_login_user", None)
-        if cached_user and getattr(cached_user, "is_authenticated", False) and request.endpoint not in {"static", "serve_public_upload"}:
+        sensitive_auth_endpoints = {
+            "login",
+            "mfa_verify",
+            "mfa_setup",
+            "mfa_recovery_codes",
+            "mfa_disable",
+            "change_password",
+            "forgot_password",
+            "reset_password",
+        }
+        if (
+            (cached_user and getattr(cached_user, "is_authenticated", False))
+            or request.endpoint in sensitive_auth_endpoints
+            or "pending_mfa_user_id" in session
+        ) and request.endpoint not in {"static", "serve_public_upload"}:
             response.headers.setdefault("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
             response.headers.setdefault("Pragma", "no-cache")
         return response

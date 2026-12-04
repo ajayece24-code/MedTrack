@@ -74,6 +74,7 @@
                             <th>Department</th>
                             <th>Status</th>
                             <th>Password Rotation</th>
+                            <th>MFA</th>
                             <th>Action</th>
                         </tr>
                     </thead>
@@ -100,6 +101,16 @@
                                 {% endif %}
                             </td>
                             <td>
+                                {% if u.mfa_enabled %}
+                                    <span class="badge bg-success">Enabled</span>
+                                {% elif u.role.name in MFA_REQUIRED_ROLES and MFA_ENFORCE_ACTIVE %}
+                                    <span class="badge bg-warning text-dark">Required</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Off</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1 align-items-center">
                                 {% if u.id != current_user.id %}
                                 <form method="POST" action="{{ url_for('admin_toggle_user_active', user_id=u.id) }}" class="d-inline">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -110,6 +121,26 @@
                                 {% else %}
                                 <span class="text-muted small">Current user</span>
                                 {% endif %}
+                                {% if u.mfa_enabled %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-warning"
+                                        data-bs-toggle="collapse"
+                                        data-bs-target="#resetMfa{{ u.id }}"
+                                        aria-expanded="false">
+                                    Reset MFA
+                                </button>
+                                <div class="collapse w-100 mt-2" id="resetMfa{{ u.id }}">
+                                    <form method="POST" action="{{ url_for('admin_reset_user_mfa', user_id=u.id) }}" class="p-2 bg-light border rounded">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <label class="form-label small fw-semibold mb-1" for="admin_pw_{{ u.id }}">Confirm Admin Password</label>
+                                        <div class="input-group input-group-sm">
+                                            <input id="admin_pw_{{ u.id }}" type="password" name="admin_password" class="form-control" placeholder="Your password" required>
+                                            <button type="submit" class="btn btn-warning">Confirm Reset</button>
+                                        </div>
+                                    </form>
+                                </div>
+                                {% endif %}
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}

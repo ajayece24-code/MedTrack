@@ -381,6 +381,12 @@ class User(UserMixin, TimestampMixin, db.Model):
     last_login_at = db.Column(db.DateTime(timezone=True), nullable=True)
     failed_login_attempts = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     locked_until = db.Column(db.DateTime(timezone=True), nullable=True)
+    mfa_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=sa.false())
+    mfa_secret_encrypted = db.Column(db.Text, nullable=True)
+    mfa_enrolled_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    mfa_last_verified_step = db.Column(db.BigInteger, nullable=True)
+    mfa_failed_attempts = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    mfa_locked_until = db.Column(db.DateTime(timezone=True), nullable=True)
 
     role = db.relationship("Role", back_populates="users")
     hospital = db.relationship("Hospital", back_populates="users")
@@ -424,6 +430,12 @@ class User(UserMixin, TimestampMixin, db.Model):
     audit_logs = db.relationship("AuditLog", back_populates="user", lazy="select")
     password_reset_tokens = db.relationship(
         "PasswordResetToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        lazy="select",
+    )
+    mfa_recovery_codes = db.relationship(
+        "UserRecoveryCode",
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="select",
@@ -477,6 +489,33 @@ class PasswordResetToken(TimestampMixin, db.Model):
 
     def __repr__(self):
         return f"<PasswordResetToken user={self.user_id}>"
+
+
+class UserRecoveryCode(db.Model):
+    """Single-use hashed MFA recovery code for staff accounts."""
+
+    __tablename__ = "user_recovery_codes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    code_hash = db.Column(db.String(255), nullable=False)
+    used_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=utcnow,
+        server_default=sa.func.now(),
+    )
+
+    user = db.relationship("User", back_populates="mfa_recovery_codes")
+
+    def __repr__(self):
+        return f"<UserRecoveryCode user={self.user_id} used={self.used_at is not None}>"
 
 
 class Vendor(TimestampMixin, db.Model):

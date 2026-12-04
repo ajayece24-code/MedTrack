@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Two-Factor Verification | MedTrack{% endblock %}
+
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-7 col-lg-5">
+            <div class="card shadow-lg border-0 rounded-4">
+                <div class="card-body p-4 p-md-5">
+                    <div class="text-center mb-4">
+                        <div class="display-5 text-primary mb-2">
+                            <i class="bi bi-shield-lock-fill"></i>
+                        </div>
+                        <h1 class="h4 fw-bold text-primary mb-1">Two-Factor Verification</h1>
+                        <p class="small text-muted mb-0">
+                            Enter the 6-digit code from your authenticator app for <strong>{{ username }}</strong>.
+                        </p>
+                    </div>
+
+                    {% if not locked %}
+                    <form method="POST" action="{{ url_for('mfa_verify') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="totp_code">Authenticator Code (6 digits)</label>
+                            <input id="totp_code"
+                                   type="text"
+                                   name="totp_code"
+                                   class="form-control form-control-lg text-center font-monospace"
+                                   inputmode="numeric"
+                                   autocomplete="one-time-code"
+                                   maxlength="8"
+                                   placeholder="000000"
+                                   autofocus>
+                        </div>
+
+                        <div class="mb-4">
+                            <a class="small text-decoration-none" data-bs-toggle="collapse" href="#recoveryCodePanel" role="button" aria-expanded="false" aria-controls="recoveryCodePanel">
+                                Lost your authenticator? Use a one-time recovery code
+                            </a>
+                            <div class="collapse mt-2" id="recoveryCodePanel">
+                                <label class="form-label small fw-semibold" for="recovery_code">One-Time Recovery Code</label>
+                                <input id="recovery_code"
+                                       type="text"
+                                       name="recovery_code"
+                                       class="form-control font-monospace"
+                                       autocomplete="off"
+                                       placeholder="XXXXX-XXXXX">
+                            </div>
+                        </div>
+
+                        <div class="d-grid mb-3">
+                            <button type="submit" class="btn btn-primary btn-lg">Verify &amp; Continue</button>
+                        </div>
+                    </form>
+                    {% endif %}
+
+                    <form method="POST" action="{{ url_for('mfa_verify_cancel') }}" class="d-grid">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-secondary">← Back to Login</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

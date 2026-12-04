@@ -60,14 +60,9 @@ class ModelsMigrationAndImportTests(unittest.TestCase):
 
     def test_no_direct_sqlite3_in_application_business_logic(self):
         project_root = Path(__file__).resolve().parent.parent
+        self.assertFalse((project_root / "db.py").exists())
         app_files = [
-            project_root / "app.py",
-            project_root / "config.py",
-            project_root / "db.py",
-            project_root / "extensions.py",
-            project_root / "models.py",
-            project_root / "security.py",
-            project_root / "seed.py",
+            *project_root.glob("*.py"),
             *(project_root / "services").glob("*.py"),
         ]
         for path in app_files:
@@ -262,6 +257,7 @@ class ModelsMigrationAndImportTests(unittest.TestCase):
                 "audit_logs",
                 "contact_messages",
                 "password_reset_tokens",
+                "user_recovery_codes",
                 "buildings",
                 "floors",
                 "department_permissions",

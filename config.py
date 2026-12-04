@@ -135,6 +135,16 @@ class Config:
     ACCOUNT_LOCKOUT_MINUTES = int(os.environ.get("ACCOUNT_LOCKOUT_MINUTES", 15))
     PASSWORD_RESET_EXPIRY_MINUTES = int(os.environ.get("PASSWORD_RESET_EXPIRY_MINUTES", 30))
 
+    # Multi-Factor Authentication (TOTP RFC 6238)
+    _RAW_MFA_KEY = (os.environ.get("MFA_ENCRYPTION_KEY") or "").strip()
+    MFA_ENCRYPTION_KEY = _RAW_MFA_KEY if _RAW_MFA_KEY and _RAW_MFA_KEY not in PLACEHOLDER_SECRETS else ""
+    MFA_ISSUER_NAME = os.environ.get("MFA_ISSUER_NAME", "MedTrack").strip() or "MedTrack"
+    _RAW_MFA_ROLES = (os.environ.get("MFA_REQUIRED_ROLES") or "Super Admin,Hospital Admin").strip()
+    MFA_REQUIRED_ROLES = tuple(r.strip() for r in _RAW_MFA_ROLES.split(",") if r.strip())
+    MFA_ENFORCE_FOR_REQUIRED_ROLES = _env_bool("MFA_ENFORCE_FOR_REQUIRED_ROLES", default=IS_PRODUCTION)
+    MFA_RATE_LIMIT = os.environ.get("MFA_RATE_LIMIT", "5 per minute")
+    MFA_PENDING_TTL_SECONDS = int(os.environ.get("MFA_PENDING_TTL_SECONDS", 300))
+
     # Logging
     LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").strip().upper()
     LOG_FILE = (

@@ -93,6 +93,8 @@ flask --app app create-admin
 ### Safe Credential Rotation
 1. Rotate database credentials in PostgreSQL (`ALTER USER medtrack_user WITH PASSWORD '<new-password>';`), update `DATABASE_URL` in platform secrets, and perform a zero-downtime worker restart.
 2. Generate a new Flask session key (`python -c "import secrets; print(secrets.token_hex(32))"`) and update `SECRET_KEY` (note: active browser sessions will be required to sign in again cleanly).
+3. Configure a dedicated `MFA_ENCRYPTION_KEY` (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`) in platform secrets so encrypted TOTP secrets remain independent of `SECRET_KEY`.
+4. Emergency break-glass MFA recovery for a locked-out administrator: `flask --app app reset-mfa --username <username> --require-password-change`.
 
 ---
 

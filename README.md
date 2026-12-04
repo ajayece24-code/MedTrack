@@ -47,15 +47,16 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO me
 
 ## ⚙️ 2. Environment & Dependency Setup
 
-1. Create and activate a virtual environment:
+1. Activate the project virtual environment inside `Medtrack-main\` (if creating fresh, run `python -m venv .venv` first):
 
 ```powershell
-python -m venv .venv
+cd Medtrack-main
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-*(On Linux/macOS: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`)*
+*(On Linux/macOS: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && pip check`)*
 
 2. Copy `.env.example` to `.env` (never commit `.env`):
 
@@ -80,6 +81,8 @@ Key required production variables in `.env`:
 | `SESSION_COOKIE_SECURE` | Send session/remember cookies over HTTPS only | `true` |
 | `TRUST_PROXY_HEADERS` | Enable `ProxyFix` behind TLS-terminating reverse proxy | `true` |
 | `RATELIMIT_STORAGE_URI` | Rate-limiter backend (`redis://...` required when `WEB_CONCURRENCY > 1`) | `redis://127.0.0.1:6379/0` |
+| `MFA_ENCRYPTION_KEY` | Dedicated Fernet key for encrypting staff TOTP secrets at rest | `<generated-fernet-key>` |
+| `MFA_REQUIRED_ROLES` | Comma-separated roles requiring MFA enrollment in production | `Super Admin,Hospital Admin` |
 | `PERSISTENT_STORAGE_DIR` | Persistent disk mount for public/private uploads and logs | `/var/data/medtrack` |
 | `LOG_FILE` | Rotating application log path (relative to `instance/` or absolute) | `logs/medtrack.log` |
 

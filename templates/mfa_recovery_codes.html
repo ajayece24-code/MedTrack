@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Save Your MFA Recovery Codes | MedTrack{% endblock %}
+
+{% block content %}
+<div class="{{ 'py-2' if current_role_name == 'Viewer' else 'container py-5' }}">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4 p-md-5">
+                    <h1 class="h4 fw-bold text-primary mb-2">
+                        <i class="bi bi-key-fill me-2"></i>
+                        {{ 'New One-Time MFA Recovery Codes' if regenerated else 'MFA Enrolled — Save Your Recovery Codes' }}
+                    </h1>
+                    <div class="alert alert-warning">
+                        <strong>Important:</strong> Each recovery code can be used <strong>only once</strong> if you lose access to your authenticator device. Store them securely offline now—they will <strong>not</strong> be shown again.
+                    </div>
+
+                    <div class="row g-2 my-3">
+                        {% for code in recovery_codes %}
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 bg-light border rounded text-center font-monospace fw-bold user-select-all">
+                                {{ code }}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4">
+                        <a href="{{ url_for('mfa_setup') }}" class="btn btn-outline-secondary">MFA Settings</a>
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-primary">I Have Saved My Codes — Continue to Dashboard</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

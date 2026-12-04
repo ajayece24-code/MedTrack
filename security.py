@@ -7,7 +7,7 @@ import secrets
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from flask import abort, flash, redirect, request, url_for
+from flask import abort, current_app, flash, redirect, request, url_for
 from flask_login import current_user
 from sqlalchemy import exists, or_
 from werkzeug.security import check_password_hash as werkzeug_check_hash
@@ -433,6 +433,16 @@ def permission_required(permission):
             if current_user.must_change_password and request.endpoint not in {"change_password", "logout"}:
                 flash("You must change your temporary password before accessing MedTrack.", "warning")
                 return redirect(url_for("change_password"))
+
+            from services.mfa import is_mfa_required_for_user
+
+            if (
+                not current_user.mfa_enabled
+                and is_mfa_required_for_user(current_user, current_app.config)
+                and request.endpoint not in {"mfa_setup", "change_password", "logout", "static"}
+            ):
+                flash("Multi-Factor Authentication (MFA) enrollment is required for your role before accessing MedTrack.", "warning")
+                return redirect(url_for("mfa_setup"))
 
             if not has_permission(current_user, permission):
                 try:
